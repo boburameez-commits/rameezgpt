@@ -1,3 +1,4 @@
+
 import "dotenv/config";
 import express from "express";
 import OpenAI from "openai";
@@ -12,19 +13,17 @@ app.use(express.json({ limit: "1mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, configured: Boolean(process.env.OPENAI_API_KEY) });
+  res.json({ ok: true, configured: Boolean(process.env.GROQ_API_KEY) });
 });
 
 app.post("/api/chat", async (req, res) => {
-  if (!process.env.OPENAI_API_KEY) {
-    return res.status(503).json({
-      error: "AI is not connected yet. Add your OpenAI API key to the .env file, then restart the server."
-    });
+  if (!process.env.GROQ_API_KEY) {
+    return res.status(503).json({ error: "Groq API key is missing." });
   }
 
   const messages = req.body?.messages;
   if (!Array.isArray(messages) || messages.length === 0 || messages.length > 30) {
-    return res.status(400).json({ error: "Please send a valid chat (up to 30 messages)." });
+    return res.status(400).json({ error: "Please send a valid chat." });
   }
 
   const safeMessages = messages
@@ -36,19 +35,31 @@ app.post("/api/chat", async (req, res) => {
   }
 
   try {
-    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-    const response = await client.responses.create({
-      model: process.env.OPENAI_MODEL || "gpt-5.5",
-      instructions: "You are RameezGPT, a helpful, clear, friendly assistant. Reply in the language the user uses.",
-      input: safeMessages
+    const client = new OpenAI({
+      apiKey: process.env.GROQ_API_KEY,
+      baseURL: "https://api.groq.com/openai/v1"
     });
-    res.json({ reply: response.output_text || "I couldn't create a text response. Please try again." });
+
+    const response = await client.chat.completions.create({
+      model: "openai/gpt-oss-20b",
+      messages: [
+        {
+          role: "system",
+          content: "You are RameezGPT, a helpful, clear, friendly assistant. Reply in the language the user uses."
+        },
+        ...safeMessages
+      ]
+    });
+
+    res.json({
+      reply: response.choices[0]?.message?.content || "Please try again."
+    });
   } catch (error) {
-    console.error("OpenAI request failed:", error?.message || error);
-    res.status(500).json({ error: "Sorry, the AI request failed. Check your API key, model access and billing, then try again." });
+    console.error("Groq request failed:", error?.message || error);
+    res.status(500).json({ error: "Sorry, the AI request failed. Please check Groq API settings." });
   }
 });
 
 app.listen(port, () => {
-  console.log(`My AI is running at http://localhost:${port}`);
+  console.log(`RameezGPT is running on port ${port}`);
 });
