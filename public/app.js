@@ -32,6 +32,30 @@ let authMode = "signin";
 let initializedUserId = null;
 
 // ==========================================
+// MARKDOWN MESSAGE FORMATTING
+// ==========================================
+
+function formatMessage(element, content) {
+  const safeContent = String(content ?? "");
+
+  if (
+    window.marked &&
+    window.DOMPurify
+  ) {
+    const html = window.marked.parse(safeContent, {
+      breaks: true,
+      gfm: true
+    });
+
+    element.innerHTML = window.DOMPurify.sanitize(html, {
+      USE_PROFILES: { html: true }
+    });
+  } else {
+    element.textContent = safeContent;
+  }
+}
+
+// ==========================================
 // AUTHENTICATION
 // ==========================================
 
@@ -436,9 +460,15 @@ function addMessage(role, content, extraClass = "", imageUrl = null) {
   }
 
   const messageText = document.createElement("div");
-  messageText.textContent = content;
-  text.append(messageText);
+  messageText.className = "formatted-message";
 
+  if (extraClass === "typing") {
+    messageText.textContent = content;
+  } else {
+    formatMessage(messageText, content);
+  }
+
+  text.append(messageText);
   row.append(avatar, text);
   messagesEl.append(row);
 
