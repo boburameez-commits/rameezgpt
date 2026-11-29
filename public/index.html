@@ -10,21 +10,127 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
+
 <style>
-.brand-mark img{width:100%;height:100%;object-fit:cover;border-radius:12px}
-.welcome-orb img{width:100%;height:100%;object-fit:contain;border-radius:50%}
-.sidebar-tools{display:flex;flex-direction:column;gap:5px;margin-top:18px}
-.sidebar-tool{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:0;border-radius:10px;background:transparent;color:#b7c4ce;text-align:left;font:500 13px "DM Sans";cursor:pointer}
-.sidebar-tool:hover{background:#172630;color:white}
-.sidebar-tool span{width:20px;text-align:center;font-size:17px;color:#25e6a2}
-.sidebar-search{width:100%;padding:10px 12px;border:1px solid #29404b;border-radius:10px;background:#101a22;color:#f3f8fb;font:12px "DM Sans";outline:none}
-.sidebar-search:focus{border-color:#25e6a2}
-.sidebar-search::placeholder{color:#71818d}
-.sidebar-section-title{font-size:10px;letter-spacing:1.5px;color:#718493;font-weight:700;padding:22px 9px 9px}
+.auth-screen {
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:22px;
+  background:radial-gradient(ellipse at 50% 0%,#123b3b55,transparent 60%),#080d12;
+}
+.auth-card {
+  width:100%;
+  max-width:410px;
+  padding:32px 26px;
+  border:1px solid #20313d;
+  border-radius:22px;
+  background:#0e151d;
+  box-shadow:0 20px 70px #0007;
+}
+.auth-logo {
+  width:58px;height:58px;
+  border-radius:17px;
+  overflow:hidden;
+  margin:0 auto 17px;
+}
+.auth-logo img {width:100%;height:100%;object-fit:cover}
+.auth-card h1 {
+  text-align:center;
+  font:800 27px "Plus Jakarta Sans";
+  margin:0;
+  background:linear-gradient(90deg,#25e6a2,#28a9ff);
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+}
+.auth-subtitle {
+  text-align:center;
+  color:#8b9aa8;
+  font-size:13px;
+  margin:9px 0 25px;
+}
+.auth-card label {
+  display:block;
+  font-size:12px;
+  color:#cbd5df;
+  margin:15px 0 7px;
+}
+.auth-card input {
+  width:100%;
+  padding:13px;
+  border:1px solid #29404b;
+  border-radius:10px;
+  background:#101a22;
+  color:#f3f8fb;
+  outline:none;
+  font:13px "DM Sans";
+}
+.auth-card input:focus {border-color:#25e6a2}
+.auth-submit {
+  width:100%;
+  padding:13px;
+  margin-top:22px;
+  border:0;
+  border-radius:11px;
+  background:linear-gradient(135deg,#25e6a2,#28a9ff);
+  color:#06131a;
+  font-weight:800;
+  cursor:pointer;
+}
+.auth-switch {
+  display:block;
+  width:100%;
+  border:0;
+  background:transparent;
+  color:#25e6a2;
+  padding:15px 0 0;
+  cursor:pointer;
+  font:600 12px "DM Sans";
+}
+.auth-message {
+  color:#25e6a2;
+  font-size:12px;
+  line-height:1.6;
+  text-align:center;
+  margin-top:15px;
+  overflow-wrap:anywhere;
+}
+.auth-hidden {display:none!important}
 </style>
 </head>
+
 <body>
-<div class="app-shell">
+
+<section class="auth-screen" id="authScreen">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <img src="/logo.png" alt="RameezGPT">
+    </div>
+
+    <h1>RameezGPT</h1>
+    <p class="auth-subtitle" id="authSubtitle">Sign in to your personal AI assistant</p>
+
+    <form id="authForm">
+      <label for="authEmail">Email address</label>
+      <input id="authEmail" type="email" placeholder="Enter your email" autocomplete="email" required>
+
+      <label for="authPassword">Password</label>
+      <input id="authPassword" type="password" placeholder="Enter your password" autocomplete="current-password" minlength="6" required>
+
+      <button class="auth-submit" id="authSubmit" type="submit">Sign In</button>
+    </form>
+
+    <button class="auth-switch" id="authModeToggle" type="button">
+      Don't have an account? Sign Up
+    </button>
+
+    <div class="auth-message" id="authMessage" role="status"></div>
+  </div>
+</section>
+
+<div class="app-shell auth-hidden" id="appShell">
 
 <aside class="sidebar" id="sidebar">
 
@@ -49,10 +155,10 @@
   <div class="sidebar-bottom">
     <div class="profile-avatar">R</div>
     <div class="profile-copy">
-      <strong>RameezGPT</strong>
-      <small>Personal AI assistant</small>
+      <strong id="profileName">RameezGPT</strong>
+      <small id="profileEmail">Personal AI assistant</small>
     </div>
-    <span class="status-dot" title="App ready"></span>
+    <button id="logoutBtn" class="top-action" type="button">Logout</button>
   </div>
 
 </aside>
@@ -99,6 +205,8 @@
 </div>
 
 <div class="mobile-scrim" id="scrim"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/app.js"></script>
 </body>
 </html>
