@@ -10,13 +10,13 @@ let currentId = null;
 let busy = false;
 let selectedImage = null;
 
-// Add photo upload controls
+// Photo upload button with a professional image icon
 const composer = $("chatForm");
 const attachBtn = document.createElement("button");
 attachBtn.type = "button";
-attachBtn.textContent = "📎 Photo";
-attachBtn.className = "icon-btn";
-attachBtn.style.cssText = "padding:8px 12px;margin-right:8px;cursor:pointer;";
+attachBtn.className = "icon-btn attach-btn";
+attachBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>';
+attachBtn.title = "Attach a photo";
 attachBtn.setAttribute("aria-label", "Attach a photo");
 
 const fileInput = document.createElement("input");
@@ -25,7 +25,7 @@ fileInput.accept = "image/jpeg,image/png,image/webp";
 fileInput.hidden = true;
 
 const preview = document.createElement("div");
-preview.style.cssText = "display:none;padding:8px;font-size:13px;";
+preview.style.cssText = "display:none;padding:8px;font-size:13px;color:#cbd5df;";
 
 const composerBottom = composer.querySelector(".composer-bottom");
 composerBottom.insertBefore(attachBtn, composerBottom.querySelector("#sendBtn"));
