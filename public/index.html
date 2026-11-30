@@ -1,163 +1,319 @@
-
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#080d12">
-<meta name="description" content="RameezGPT — Your helpful AI assistant.">
-<title>RameezGPT — Your AI Assistant</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080d12">
+  <meta name="description" content="RameezGPT — Your helpful AI assistant.">
+  <title>RameezGPT — Your AI Assistant</title>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-<style>
-.auth-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:22px;background:radial-gradient(ellipse at 50% 0%,#123b3b55,transparent 60%),#080d12}
-.auth-card{width:100%;max-width:410px;padding:32px 26px;border:1px solid #20313d;border-radius:22px;background:#0e151d;box-shadow:0 20px 70px #0007}
-.auth-logo{width:58px;height:58px;border-radius:17px;overflow:hidden;margin:0 auto 17px}
-.auth-logo img{width:100%;height:100%;object-fit:cover}
-.auth-card h1{text-align:center;font:800 27px "Plus Jakarta Sans";margin:0;background:linear-gradient(90deg,#25e6a2,#28a9ff);-webkit-background-clip:text;background-clip:text;color:transparent}
-.auth-subtitle{text-align:center;color:#8b9aa8;font-size:13px;margin:9px 0 25px}
-.auth-card label{display:block;font-size:12px;color:#cbd5df;margin:15px 0 7px}
-.auth-card input{width:100%;padding:13px;border:1px solid #29404b;border-radius:10px;background:#101a22;color:#f3f8fb;outline:none;font:13px "DM Sans"}
-.auth-card input:focus{border-color:#25e6a2}
-.auth-submit{width:100%;padding:13px;margin-top:22px;border:0;border-radius:11px;background:linear-gradient(135deg,#25e6a2,#28a9ff);color:#06131a;font-weight:800;cursor:pointer}
-.google-login{width:100%;min-height:46px;margin-top:15px;border:1px solid #30414c;border-radius:11px;background:#121d27;color:#f3f8fb;display:flex;align-items:center;justify-content:center;gap:12px;font:600 13px "DM Sans";cursor:pointer}
-.google-login:hover{background:#1a2934;border-color:#25e6a2}
-.auth-divider{display:flex;align-items:center;gap:12px;color:#788896;font-size:11px;margin:17px 0 2px}
-.auth-divider::before,.auth-divider::after{content:"";height:1px;background:#263743;flex:1}
-.auth-switch{display:block;width:100%;border:0;background:transparent;color:#25e6a2;padding:15px 0 0;cursor:pointer;font:600 12px "DM Sans"}
-.auth-message{color:#25e6a2;font-size:12px;line-height:1.6;text-align:center;margin-top:15px;overflow-wrap:anywhere}
-.auth-hidden{display:none!important}
-
-/* CHATGPT STYLE RESPONSE FORMATTING */
-.message-content{line-height:1.75;overflow-wrap:anywhere}
-.message-content p{margin:0 0 13px}
-.message-content p:last-child{margin-bottom:0}
-.message-content h1,.message-content h2,.message-content h3{font-family:"Plus Jakarta Sans",sans-serif;line-height:1.35;margin:20px 0 10px;color:#f3f8fb}
-.message-content h1{font-size:23px}
-.message-content h2{font-size:20px}
-.message-content h3{font-size:17px}
-.message-content ul,.message-content ol{padding-left:25px;margin:10px 0 15px}
-.message-content li{margin:5px 0}
-.message-content strong{color:#fff;font-weight:700}
-.message-content a{color:#42baff;text-decoration:underline;overflow-wrap:anywhere}
-.message-content blockquote{border-left:3px solid #25e6a2;padding:5px 14px;margin:14px 0;color:#b9c8d3;background:#101a22;border-radius:0 8px 8px 0}
-.message-content code{font-family:monospace;background:#182630;padding:3px 6px;border-radius:5px;font-size:.9em}
-.message-content pre{position:relative;overflow-x:auto;background:#071016;border:1px solid #263743;border-radius:12px;padding:16px;margin:13px 0}
-.message-content pre code{background:transparent;padding:0;white-space:pre}
-.message-content hr{border:0;border-top:1px solid #30414c;margin:18px 0}
-.message-content table{display:block;overflow-x:auto;border-collapse:collapse;width:100%;margin:14px 0}
-.message-content th,.message-content td{border:1px solid #30414c;padding:9px;text-align:left}
-.message-content th{background:#14232d}
-</style>
+  <link rel="stylesheet" href="/styles.css">
 </head>
 
 <body>
 
-<section class="auth-screen" id="authScreen">
-<div class="auth-card">
-<div class="auth-logo"><img src="/logo.png" alt="RameezGPT"></div>
-<h1>RameezGPT</h1>
-<p class="auth-subtitle" id="authSubtitle">Sign in to your personal AI assistant</p>
+  <!-- AUTHENTICATION SCREEN -->
+  <section class="auth-screen" id="authScreen">
+    <div class="auth-card">
 
-<form id="authForm">
-<label for="authEmail">Email address</label>
-<input id="authEmail" type="email" placeholder="Enter your email" autocomplete="email" required>
-<label for="authPassword">Password</label>
-<input id="authPassword" type="password" placeholder="Enter your password" autocomplete="current-password" minlength="6" required>
-<button class="auth-submit" id="authSubmit" type="submit">Sign In</button>
-</form>
+      <div class="auth-logo">
+        <img src="/logo.png" alt="RameezGPT" style="width:190px;max-width:100%;height:auto;object-fit:contain;">
+      </div>
 
-<div class="auth-divider">OR</div>
-<button class="google-login" id="googleLoginBtn" type="button">
-<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
-<path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-15z"/>
-<path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5.1c-1.8 1.2-4 1.9-6.8 1.9-5.2 0-9.6-3.5-11.2-8.2H5.9v5.3A20 20 0 0 0 24 44z"/>
-<path fill="#FBBC05" d="M12.8 27.8a12 12 0 0 1 0-7.6v-5.3H5.9a20 20 0 0 0 0 18.2z"/>
-<path fill="#EA4335" d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.2 29.5 4 24 4A20 20 0 0 0 5.9 14.9l6.9 5.3c1.6-4.7 6-8.1 11.2-8.1z"/>
-</svg>
-Continue with Google
-</button>
+      <h2 id="authTitle" style="text-align:center;font-family:'Plus Jakarta Sans',sans-serif;">
+        Welcome to RameezGPT
+      </h2>
 
-<button class="auth-switch" id="authModeToggle" type="button">Don't have an account? Sign Up</button>
-<div class="auth-message" id="authMessage" role="status"></div>
-</div>
-</section>
+      <p class="auth-subtitle" id="authSubtitle">
+        Your personal AI assistant. Sign in to continue.
+      </p>
 
-<div class="app-shell auth-hidden" id="appShell">
-<aside class="sidebar" id="sidebar">
-<div class="brand-row">
-<div class="brand-mark"><img src="/logo.png" alt="RameezGPT"></div>
-<span class="brand-name">RameezGPT</span>
-<button class="icon-btn mobile-close" id="closeSidebar" aria-label="Close menu">×</button>
-</div>
+      <form id="authForm">
+        <input
+          id="authEmail"
+          type="email"
+          placeholder="Email address"
+          autocomplete="email"
+          required
+        >
 
-<button class="new-chat" id="newChat"><span>＋</span> New chat</button>
+        <input
+          id="authPassword"
+          type="password"
+          placeholder="Password"
+          autocomplete="current-password"
+          required
+        >
 
-<div class="sidebar-tools">
-<button class="sidebar-tool" id="searchNav"><span>⌕</span> Search chats</button>
-<button class="sidebar-tool" id="imagesNav"><span>▧</span> Images</button>
-<button class="sidebar-tool" id="libraryNav"><span>▤</span> Library</button>
-</div>
+        <button class="auth-submit" id="authSubmit" type="submit">
+          Sign In
+        </button>
+      </form>
 
-<div class="sidebar-section-title">YOUR CHATS</div>
-<input class="sidebar-search" id="chatSearch" type="search" placeholder="Search conversations..." aria-label="Search conversations">
-<div class="history" id="history"></div>
+      <div class="auth-message" id="authMessage"></div>
 
-<div class="sidebar-bottom">
-<div class="profile-avatar">R</div>
-<div class="profile-copy">
-<strong id="profileName">RameezGPT</strong>
-<small id="profileEmail">Personal AI assistant</small>
-</div>
-<button id="logoutBtn" class="top-action" type="button">Logout</button>
-</div>
-</aside>
+      <div class="auth-divider">OR CONTINUE WITH</div>
 
-<main class="main">
-<header class="topbar">
-<button class="icon-btn menu-btn" id="openSidebar" aria-label="Open menu">☰</button>
-<div class="top-title">RameezGPT <span class="model-pill">AI Assistant</span></div>
-<button class="top-action" id="clearChat" title="Start a fresh conversation">＋ <span>New chat</span></button>
-</header>
+      <button class="google-login" id="googleLoginBtn" type="button">
+        <span>G</span> Continue with Google
+      </button>
 
-<section class="chat-area" id="chatArea">
-<div class="welcome" id="welcome">
-<div class="welcome-orb"><img src="/logo.png" alt="RameezGPT Logo"></div>
-<p class="eyebrow">YOUR AI ASSISTANT</p>
-<h1>What can I help<br><span>you with today?</span></h1>
-<p class="welcome-sub">Welcome to RameezGPT. Ask anything, explore ideas, learn something new, or get help with your work.</p>
+      <div class="auth-switch">
+        <span id="authSwitchText">Don't have an account?</span>
+        <button id="authModeToggle" type="button">Create account</button>
+      </div>
 
-<div class="suggestions">
-<button class="suggestion" data-prompt="Explain artificial intelligence in simple words."><span>✧</span><b>Learn something</b><small>Explain a topic simply</small></button>
-<button class="suggestion" data-prompt="Help me write a professional email."><span>↗</span><b>Write for me</b><small>Create a polished email</small></button>
-<button class="suggestion" data-prompt="Give me five creative business ideas I can start online."><span>◇</span><b>Get ideas</b><small>Brainstorm something new</small></button>
-<button class="suggestion" data-prompt="Help me make a simple weekly study plan."><span>▤</span><b>Make a plan</b><small>Organize my week</small></button>
-</div>
-</div>
-<div class="messages" id="messages" aria-live="polite"></div>
-</section>
+    </div>
+  </section>
 
-<footer class="composer-wrap">
-<form class="composer" id="chatForm">
-<textarea id="prompt" rows="1" placeholder="Message RameezGPT..." aria-label="Message RameezGPT"></textarea>
-<div class="composer-bottom">
-<span class="hint">✳ <span>RameezGPT can make mistakes. Check important information.</span></span>
-<button class="send-btn" id="sendBtn" type="submit" aria-label="Send message">↑</button>
-</div>
-</form>
-<div class="footer-note">Made to help you think, create and get things done.</div>
-</footer>
-</main>
-</div>
 
-<div class="mobile-scrim" id="scrim"></div>
+  <!-- MAIN APPLICATION -->
+  <div class="app-shell auth-hidden" id="appShell">
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
-<script src="/app.js"></script>
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+
+      <div class="brand-row">
+        <div class="brand-mark">RG</div>
+
+        <div class="brand-name">
+          Rameez<span>GPT</span>
+        </div>
+
+        <button
+          class="icon-btn mobile-close"
+          id="closeSidebar"
+          type="button"
+          aria-label="Close sidebar"
+        >
+          ✕
+        </button>
+      </div>
+
+
+      <button class="new-chat" id="newChat" type="button">
+        <span>＋</span>
+        <span>New Chat</span>
+      </button>
+
+
+      <div class="sidebar-tools">
+
+        <button class="sidebar-tool" id="searchNav" type="button">
+          <span>⌕</span>
+          <span>Search chats</span>
+        </button>
+
+        <button class="sidebar-tool" id="libraryNav" type="button">
+          <span>▤</span>
+          <span>Library</span>
+        </button>
+
+        <button class="sidebar-tool" id="imagesNav" type="button">
+          <span>▧</span>
+          <span>Images</span>
+        </button>
+
+      </div>
+
+
+      <div class="sidebar-section-title">
+        Recent Chats
+      </div>
+
+      <input
+        class="sidebar-search"
+        id="chatSearch"
+        type="search"
+        placeholder="Search conversations..."
+      >
+
+      <div class="history" id="history"></div>
+
+
+      <div class="sidebar-bottom">
+
+        <div style="display:flex;align-items:center;gap:11px;padding:5px 6px;">
+
+          <div class="profile-avatar">
+            R
+          </div>
+
+          <div class="profile-copy">
+            <div id="profileName" style="font-size:13px;font-weight:700;">
+              Rameez
+            </div>
+
+            <div id="profileEmail" style="font-size:11px;color:#8b9aa8;">
+            </div>
+          </div>
+
+        </div>
+
+        <button class="sidebar-tool" id="logoutBtn" type="button">
+          <span>↪</span>
+          <span>Log out</span>
+        </button>
+
+      </div>
+
+    </aside>
+
+
+    <!-- MAIN CONTENT -->
+    <main class="main">
+
+      <!-- TOP BAR -->
+      <header class="topbar">
+
+        <div style="display:flex;align-items:center;gap:12px;">
+
+          <button
+            class="icon-btn menu-btn"
+            id="openSidebar"
+            type="button"
+            aria-label="Open sidebar"
+          >
+            ☰
+          </button>
+
+          <div class="top-title">
+            RameezGPT
+          </div>
+
+        </div>
+
+
+        <div style="display:flex;align-items:center;gap:10px;">
+
+          <div class="model-pill">
+            ✦ AI Assistant
+          </div>
+
+          <button
+            class="top-action"
+            id="clearChat"
+            type="button"
+            title="Clear chat"
+          >
+            Clear
+          </button>
+
+        </div>
+
+      </header>
+
+
+      <!-- CHAT AREA -->
+      <section class="chat-area" id="chatArea">
+
+        <!-- WELCOME SCREEN -->
+        <div class="welcome" id="welcome">
+
+          <div class="welcome-orb">
+            ✦
+          </div>
+
+          <div class="eyebrow">
+            YOUR AI ASSISTANT
+          </div>
+
+          <h1>
+            Welcome to <span>RameezGPT</span>
+          </h1>
+
+          <p class="welcome-sub">
+            Ask anything. Explore ideas, learn new things,
+            write, create and get things done with AI.
+          </p>
+
+
+          <div class="suggestions">
+
+            <button class="suggestion" type="button">
+              ✦ Explain something difficult in simple words
+            </button>
+
+            <button class="suggestion" type="button">
+              ✎ Help me write something professional
+            </button>
+
+            <button class="suggestion" type="button">
+              ⌘ Help me with coding and programming
+            </button>
+
+            <button class="suggestion" type="button">
+              ◈ Give me creative ideas
+            </button>
+
+          </div>
+
+        </div>
+
+
+        <!-- MESSAGES -->
+        <div class="messages" id="messages"></div>
+
+      </section>
+
+
+      <!-- COMPOSER -->
+      <footer class="composer-wrap">
+
+        <form class="composer" id="chatForm">
+
+          <textarea
+            id="prompt"
+            rows="1"
+            placeholder="Message RameezGPT..."
+            autocomplete="off"
+          ></textarea>
+
+          <div class="composer-bottom">
+
+            <div class="hint">
+              AI can make mistakes. Check important information.
+            </div>
+
+            <button
+              class="send-btn"
+              id="sendBtn"
+              type="submit"
+              aria-label="Send message"
+            >
+              ↑
+            </button>
+
+          </div>
+
+        </form>
+
+        <div class="footer-note">
+          Powered by RameezGPT AI
+        </div>
+
+      </footer>
+
+    </main>
+
+  </div>
+
+
+  <!-- MOBILE SIDEBAR OVERLAY -->
+  <div class="mobile-scrim" id="scrim"></div>
+
+
+  <!-- LIBRARIES -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+
+  <!-- APPLICATION -->
+  <script src="/app.js"></script>
+
 </body>
 </html>
