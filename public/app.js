@@ -1,18 +1,15 @@
 
 // ==========================================
 // RAMEEZGPT - COMPLETE APP.JS
-// KEYBOARD AUTO-OPEN FIXED
+// PREMIUM CHAT MENU + PROFILE MENU
+// All existing features preserved
 // ==========================================
 
 // SUPABASE CONNECTION
 const SUPABASE_URL = "https://jfvycghnegjlxwpuplji.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_uxyv2qSy9E_11OgE4Jh1dQ_5MNqpZsy";
 
-const sb = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_PUBLISHABLE_KEY
-);
-
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const $ = id => document.getElementById(id);
 
 // MAIN ELEMENTS
@@ -31,6 +28,114 @@ let selectedImage = null;
 let currentPanel = "chat";
 let authMode = "signin";
 let initializedUserId = null;
+
+// ==========================================
+// PREMIUM MENU STYLES
+// ==========================================
+
+const extraStyles = document.createElement("style");
+extraStyles.textContent = `
+.history-row {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  width:100%;
+  position:relative;
+  margin:2px 0;
+}
+.history-row .history-item {
+  flex:1;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  text-align:left;
+}
+.chat-more {
+  flex:0 0 34px;
+  width:34px;
+  height:34px;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:#9aabb8;
+  font-size:21px;
+  cursor:pointer;
+  opacity:.65;
+}
+.history-row:hover .chat-more,
+.chat-more:focus {opacity:1;background:#1b2934;color:#fff;}
+.chat-more:hover {background:#263744;}
+.chat-context-menu {
+  position:absolute;
+  z-index:10000;
+  right:5px;
+  top:35px;
+  width:155px;
+  padding:6px;
+  border:1px solid #263744;
+  border-radius:12px;
+  background:#111c25;
+  box-shadow:0 12px 35px #0009;
+}
+.chat-context-menu button,
+.profile-menu button {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  width:100%;
+  padding:10px 11px;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:#eaf1f6;
+  text-align:left;
+  font-size:13px;
+  cursor:pointer;
+}
+.chat-context-menu button:hover,
+.profile-menu button:hover {background:#22313d;}
+.chat-context-menu .delete-chat {color:#ff8585;}
+.profile-menu {
+  position:fixed;
+  z-index:10001;
+  left:12px;
+  bottom:82px;
+  width:245px;
+  padding:9px;
+  border:1px solid #263744;
+  border-radius:15px;
+  background:#111c25;
+  box-shadow:0 14px 40px #000a;
+}
+.profile-menu-user {
+  padding:10px 11px 12px;
+  border-bottom:1px solid #263744;
+  margin-bottom:6px;
+  overflow:hidden;
+}
+.profile-menu-user strong {
+  display:block;
+  color:#f3f8fb;
+  font-size:13px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.profile-menu-user span {
+  display:block;
+  color:#8b9aa8;
+  font-size:11px;
+  margin-top:4px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.profile-menu .menu-logout {color:#ff9292;}
+.profile-menu-divider {height:1px;background:#263744;margin:5px 2px;}
+@media(max-width:760px) {
+  .profile-menu {left:12px;bottom:82px;}
+}
+`;
+document.head.append(extraStyles);
 
 // ==========================================
 // MARKDOWN MESSAGE FORMATTING
@@ -79,9 +184,7 @@ function setAuthMode(mode) {
     ? "Create your personal AI account"
     : "Sign in to your personal AI assistant";
 
-  $("authSubmit").textContent = signup
-    ? "Create Account"
-    : "Sign In";
+  $("authSubmit").textContent = signup ? "Create Account" : "Sign In";
 
   $("authPassword").autocomplete = signup
     ? "new-password"
@@ -113,9 +216,7 @@ $("authForm").addEventListener("submit", async event => {
       const { data, error } = await sb.auth.signUp({
         email,
         password,
-        options: {
-          emailRedirectTo: window.location.origin
-        }
+        options: { emailRedirectTo: window.location.origin }
       });
 
       if (error) throw error;
@@ -133,15 +234,13 @@ $("authForm").addEventListener("submit", async event => {
       });
 
       if (error) throw error;
-
       await initializeUser(data.user);
     }
   } catch (error) {
     $("authMessage").textContent = error.message;
   } finally {
     button.disabled = false;
-    button.textContent =
-      authMode === "signup" ? "Create Account" : "Sign In";
+    button.textContent = authMode === "signup" ? "Create Account" : "Sign In";
   }
 });
 
@@ -156,26 +255,14 @@ $("googleLoginBtn").addEventListener("click", async () => {
   try {
     const { error } = await sb.auth.signInWithOAuth({
       provider: "google",
-      options: {
-        redirectTo: window.location.origin
-      }
+      options: { redirectTo: window.location.origin }
     });
 
     if (error) throw error;
   } catch (error) {
-    $("authMessage").textContent =
-      "Google login error: " + error.message;
-
+    $("authMessage").textContent = "Google login error: " + error.message;
     button.disabled = false;
-    button.innerHTML = `
-      <svg width="20" height="20" viewBox="0 0 48 48">
-        <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-15z"/>
-        <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5.1c-1.8 1.2-4 1.9-6.8 1.9-5.2 0-9.6-3.5-11.2-8.2H5.9v5.3A20 20 0 0 0 24 44z"/>
-        <path fill="#FBBC05" d="M12.8 27.8a12 12 0 0 1 0-7.6v-5.3H5.9a20 20 0 0 0 0 18.2z"/>
-        <path fill="#EA4335" d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.2 29.5 4 24 4A20 20 0 0 0 5.9 14.9l6.9 5.3c1.6-4.7 6-8.1 11.2-8.1z"/>
-      </svg>
-      Continue with Google
-    `;
+    button.textContent = "Continue with Google";
   }
 });
 
@@ -226,7 +313,6 @@ async function initializeUser(user) {
         .order("created_at", { ascending: true });
 
       if (result.error) throw result.error;
-
       chat.messages = result.data || [];
     }
 
@@ -249,6 +335,7 @@ sb.auth.onAuthStateChange((event, session) => {
     chats = [];
     gallery = [];
     currentId = null;
+    closeProfileMenu();
     showAuth("You have signed out.");
   }
 
@@ -266,7 +353,6 @@ attachBtn.type = "button";
 attachBtn.className = "icon-btn attach-btn";
 attachBtn.title = "Attach photo";
 attachBtn.setAttribute("aria-label", "Attach photo");
-
 attachBtn.innerHTML = `
 <svg width="20" height="20" viewBox="0 0 24 24"
 fill="none" stroke="currentColor" stroke-width="1.8"
@@ -395,11 +481,15 @@ function saveGalleryImage(imageData, name) {
 }
 
 // ==========================================
-// CHAT HISTORY
+// CHAT HISTORY + THREE DOT MENU
 // ==========================================
 
 function currentChat() {
   return chats.find(chat => chat.id === currentId);
+}
+
+function closeChatMenus() {
+  document.querySelectorAll(".chat-context-menu").forEach(menu => menu.remove());
 }
 
 function renderHistory(filter = "") {
@@ -414,22 +504,145 @@ function renderHistory(filter = "") {
   if (!filtered.length) {
     const empty = document.createElement("p");
     empty.textContent = filter ? "No matching chats" : "No chats yet";
-    empty.style.cssText =
-      "font-size:12px;color:#718493;padding:8px;";
+    empty.style.cssText = "font-size:12px;color:#718493;padding:8px;";
     historyEl.append(empty);
     return;
   }
 
   filtered.forEach(chat => {
+    const row = document.createElement("div");
+    row.className = "history-row";
+
     const button = document.createElement("button");
+    button.type = "button";
     button.className =
       "history-item" + (chat.id === currentId ? " active" : "");
-
     button.textContent = chat.title || "New conversation";
+    button.title = chat.title || "New conversation";
     button.onclick = () => loadChat(chat.id);
 
-    historyEl.append(button);
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "chat-more";
+    more.textContent = "⋯";
+    more.title = "Chat options";
+    more.setAttribute("aria-label", "Chat options");
+
+    more.onclick = event => {
+      event.stopPropagation();
+      const existing = row.querySelector(".chat-context-menu");
+
+      closeChatMenus();
+      if (existing) return;
+
+      const menu = document.createElement("div");
+      menu.className = "chat-context-menu";
+
+      const rename = document.createElement("button");
+      rename.type = "button";
+      rename.textContent = "✎  Rename";
+      rename.onclick = event => {
+        event.stopPropagation();
+        closeChatMenus();
+        renameChat(chat.id);
+      };
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "delete-chat";
+      remove.textContent = "⌫  Delete";
+      remove.onclick = event => {
+        event.stopPropagation();
+        closeChatMenus();
+        deleteChat(chat.id);
+      };
+
+      menu.append(rename, remove);
+      row.append(menu);
+    };
+
+    row.append(button, more);
+    historyEl.append(row);
   });
+}
+
+// RENAME CHAT
+async function renameChat(id) {
+  const chat = chats.find(item => item.id === id);
+  if (!chat) return;
+
+  const newTitle = prompt("Enter a new chat name:", chat.title || "");
+
+  if (newTitle === null) return;
+
+  const cleanTitle = newTitle.trim();
+  if (!cleanTitle) {
+    alert("Chat name cannot be empty.");
+    return;
+  }
+
+  try {
+    const { error } = await sb
+      .from("chats")
+      .update({ title: cleanTitle })
+      .eq("id", id)
+      .eq("user_id", currentUser.id);
+
+    if (error) throw error;
+
+    chat.title = cleanTitle;
+    renderHistory($("chatSearch").value);
+  } catch (error) {
+    alert("Could not rename chat: " + error.message);
+  }
+}
+
+// DELETE CHAT
+async function deleteChat(id) {
+  const chat = chats.find(item => item.id === id);
+  if (!chat) return;
+
+  const confirmed = confirm(
+    `Delete "${chat.title || "this chat"}"?\n\nThis will permanently delete its messages too.`
+  );
+
+  if (!confirmed) return;
+
+  try {
+    const messagesResult = await sb
+      .from("messages")
+      .delete()
+      .eq("chat_id", id);
+
+    if (messagesResult.error) throw messagesResult.error;
+
+    const chatResult = await sb
+      .from("chats")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", currentUser.id);
+
+    if (chatResult.error) throw chatResult.error;
+
+    chats = chats.filter(item => item.id !== id);
+
+    if (currentId === id) {
+      currentId = null;
+
+      if (chats.length) {
+        loadChat(chats[chats.length - 1].id);
+      } else {
+        newChat();
+      }
+    }
+
+    renderHistory($("chatSearch").value);
+  } catch (error) {
+    alert(
+      "Could not delete chat: " + error.message +
+      "\n\nCheck your Supabase delete permissions."
+    );
+  }
 }
 
 // ==========================================
@@ -470,7 +683,6 @@ function addMessage(role, content, extraClass = "", imageUrl = null) {
   messagesEl.append(row);
 
   messagesEl.scrollTop = messagesEl.scrollHeight;
-
   return row;
 }
 
@@ -512,6 +724,7 @@ function newChat() {
 
   renderHistory();
   closeSidebar();
+  closeProfileMenu();
 
   // Do not automatically open the mobile keyboard.
 }
@@ -521,6 +734,7 @@ function loadChat(id) {
   showChat();
   renderHistory();
   closeSidebar();
+  closeProfileMenu();
 }
 
 // ==========================================
@@ -555,11 +769,7 @@ async function ensureChat(firstText) {
 async function saveMessage(chatId, role, content) {
   const { error } = await sb
     .from("messages")
-    .insert({
-      chat_id: chatId,
-      role,
-      content
-    });
+    .insert({ chat_id: chatId, role, content });
 
   if (error) throw error;
 }
@@ -609,7 +819,6 @@ async function sendMessage(text) {
     await saveMessage(chat.id, "user", messageText);
 
     typing = addMessage("assistant", "Thinking…", "typing");
-
     renderHistory();
 
     const body = {
@@ -628,9 +837,7 @@ async function sendMessage(text) {
 
     const response = await fetch("/api/chat", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body)
     });
 
@@ -649,23 +856,18 @@ async function sendMessage(text) {
     });
 
     addMessage("assistant", data.reply);
-
     await saveMessage(chat.id, "assistant", data.reply);
 
   } catch (error) {
     if (typing) typing.remove();
-
     addMessage("assistant", "Error: " + error.message);
 
   } finally {
     busy = false;
     $("sendBtn").disabled = false;
 
-    // IMPORTANT:
     // Do not call promptBox.focus() here.
-    // This prevents the Android keyboard from opening
-    // automatically after the AI reply.
-
+    // This prevents Android keyboard opening automatically.
     renderHistory();
   }
 }
@@ -700,9 +902,7 @@ function renderPanel(type) {
   back.onclick = showChat;
 
   const heading = document.createElement("h2");
-  heading.textContent =
-    type === "images" ? "Your Images" : "Your Library";
-
+  heading.textContent = type === "images" ? "Your Images" : "Your Library";
   heading.style.cssText =
     "font-size:26px;font-weight:800;margin:0 0 8px;color:#f3f8fb;";
 
@@ -718,8 +918,7 @@ function renderPanel(type) {
   if (!gallery.length) {
     const empty = document.createElement("p");
     empty.textContent = "No photos yet. Upload a photo in a chat.";
-    empty.style.cssText =
-      "color:#8b9aa8;padding:25px;grid-column:1/-1;";
+    empty.style.cssText = "color:#8b9aa8;padding:25px;grid-column:1/-1;";
     grid.append(empty);
   }
 
@@ -735,8 +934,7 @@ function renderPanel(type) {
       "width:100%;height:130px;object-fit:cover;display:block;";
 
     const details = document.createElement("div");
-    details.style.cssText =
-      "padding:10px;font-size:11px;color:#cbd5df;";
+    details.style.cssText = "padding:10px;font-size:11px;color:#cbd5df;";
 
     const name = document.createElement("div");
     name.textContent = item.name;
@@ -769,6 +967,137 @@ function renderPanel(type) {
 
   panel.append(back, heading, description, grid);
 }
+
+// ==========================================
+// PROFILE DROPDOWN MENU
+// ==========================================
+
+let profileMenu = null;
+
+function closeProfileMenu() {
+  if (profileMenu) {
+    profileMenu.remove();
+    profileMenu = null;
+  }
+}
+
+function addProfileMenuItem(menu, label, icon, action, extraClass = "") {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = extraClass;
+  button.textContent = `${icon}  ${label}`;
+
+  button.onclick = () => {
+    closeProfileMenu();
+    action();
+  };
+
+  menu.append(button);
+}
+
+function openProfileMenu() {
+  if (profileMenu) {
+    closeProfileMenu();
+    return;
+  }
+
+  if (!currentUser) return;
+
+  profileMenu = document.createElement("div");
+  profileMenu.className = "profile-menu";
+
+  const account = document.createElement("div");
+  account.className = "profile-menu-user";
+
+  const name = document.createElement("strong");
+  name.textContent = $("profileName").textContent || "User";
+
+  const email = document.createElement("span");
+  email.textContent = currentUser.email || "";
+
+  account.append(name, email);
+  profileMenu.append(account);
+
+  addProfileMenuItem(profileMenu, "My Account", "👤", () => {
+    alert(
+      "My Account\n\nName: " + (currentUser.user_metadata?.full_name || "User") +
+      "\nEmail: " + (currentUser.email || "Not available") +
+      "\nLogin: " + (currentUser.app_metadata?.provider || "email")
+    );
+  });
+
+  addProfileMenuItem(profileMenu, "Settings", "⚙", () => {
+    alert(
+      "RameezGPT Settings\n\nYour account is active.\nMore settings will be added in future updates."
+    );
+  });
+
+  addProfileMenuItem(profileMenu, "Help", "❔", () => {
+    alert(
+      "RameezGPT Help\n\n• Type a message to chat with AI.\n• Use the attachment icon to upload a photo.\n• Use the three dots beside a chat to rename or delete it.\n• Your chats are saved to your account."
+    );
+  });
+
+  const divider = document.createElement("div");
+  divider.className = "profile-menu-divider";
+  profileMenu.append(divider);
+
+  addProfileMenuItem(profileMenu, "Log out", "↪", logoutUser, "menu-logout");
+
+  document.body.append(profileMenu);
+}
+
+async function logoutUser() {
+  const { error } = await sb.auth.signOut();
+
+  if (error) {
+    alert("Could not sign out: " + error.message);
+  }
+}
+
+// Make the existing profile row clickable.
+const profileRow = document.querySelector(".sidebar-bottom > div");
+
+if (profileRow) {
+  profileRow.style.cursor = "pointer";
+  profileRow.setAttribute("role", "button");
+  profileRow.setAttribute("tabindex", "0");
+  profileRow.setAttribute("aria-label", "Open account menu");
+
+  profileRow.addEventListener("click", openProfileMenu);
+
+  profileRow.addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openProfileMenu();
+    }
+  });
+}
+
+// Close menus when clicking outside or pressing Escape.
+document.addEventListener("click", event => {
+  if (
+    profileMenu &&
+    !profileMenu.contains(event.target) &&
+    !profileRow?.contains(event.target)
+  ) {
+    closeProfileMenu();
+  }
+
+  if (
+    !event.target.closest(".history-row") &&
+    !event.target.closest(".chat-context-menu")
+  ) {
+    closeChatMenus();
+  }
+});
+
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    closeProfileMenu();
+    closeChatMenus();
+  }
+});
 
 // ==========================================
 // NAVIGATION AND SIDEBAR
@@ -817,7 +1146,6 @@ composer.addEventListener("submit", event => {
   event.preventDefault();
 
   if (currentPanel !== "chat") showChat();
-
   sendMessage(promptBox.value);
 });
 
@@ -841,16 +1169,10 @@ document.querySelectorAll(".suggestion").forEach(button => {
 });
 
 // ==========================================
-// LOGOUT
+// LOGOUT BUTTON
 // ==========================================
 
-$("logoutBtn").onclick = async () => {
-  const { error } = await sb.auth.signOut();
-
-  if (error) {
-    alert("Could not sign out: " + error.message);
-  }
-};
+$("logoutBtn").onclick = logoutUser;
 
 // ==========================================
 // RESTORE LOGIN SESSION
