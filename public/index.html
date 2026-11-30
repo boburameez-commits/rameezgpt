@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -16,17 +17,15 @@
 
 <body>
 
-  <!-- AUTHENTICATION SCREEN -->
+  <!-- AUTHENTICATION -->
   <section class="auth-screen" id="authScreen">
     <div class="auth-card">
 
       <div class="auth-logo">
-        <img src="/logo.png" alt="RameezGPT" style="width:190px;max-width:100%;height:auto;object-fit:contain;">
+        <img src="/logo.png" alt="RameezGPT">
       </div>
 
-      <h2 id="authTitle" style="text-align:center;font-family:'Plus Jakarta Sans',sans-serif;">
-        Welcome to RameezGPT
-      </h2>
+      <h2 id="authTitle">Welcome to RameezGPT</h2>
 
       <p class="auth-subtitle" id="authSubtitle">
         Your personal AI assistant. Sign in to continue.
@@ -70,7 +69,6 @@
     </div>
   </section>
 
-
   <!-- MAIN APPLICATION -->
   <div class="app-shell auth-hidden" id="appShell">
 
@@ -78,7 +76,9 @@
     <aside class="sidebar" id="sidebar">
 
       <div class="brand-row">
-        <div class="brand-mark">RG</div>
+        <div class="brand-mark">
+          <img src="/logo.png" alt="RG">
+        </div>
 
         <div class="brand-name">
           Rameez<span>GPT</span>
@@ -89,17 +89,13 @@
           id="closeSidebar"
           type="button"
           aria-label="Close sidebar"
-        >
-          ✕
-        </button>
+        >✕</button>
       </div>
-
 
       <button class="new-chat" id="newChat" type="button">
         <span>＋</span>
         <span>New Chat</span>
       </button>
-
 
       <div class="sidebar-tools">
 
@@ -120,10 +116,7 @@
 
       </div>
 
-
-      <div class="sidebar-section-title">
-        Recent Chats
-      </div>
+      <div class="sidebar-section-title">Recent Chats</div>
 
       <input
         class="sidebar-search"
@@ -134,24 +127,15 @@
 
       <div class="history" id="history"></div>
 
-
       <div class="sidebar-bottom">
 
-        <div style="display:flex;align-items:center;gap:11px;padding:5px 6px;">
-
-          <div class="profile-avatar">
-            R
-          </div>
+        <div class="profile-row">
+          <div class="profile-avatar">R</div>
 
           <div class="profile-copy">
-            <div id="profileName" style="font-size:13px;font-weight:700;">
-              Rameez
-            </div>
-
-            <div id="profileEmail" style="font-size:11px;color:#8b9aa8;">
-            </div>
+            <div id="profileName">Rameez</div>
+            <div id="profileEmail"></div>
           </div>
-
         </div>
 
         <button class="sidebar-tool" id="logoutBtn" type="button">
@@ -163,35 +147,33 @@
 
     </aside>
 
-
     <!-- MAIN CONTENT -->
     <main class="main">
 
       <!-- TOP BAR -->
       <header class="topbar">
 
-        <div style="display:flex;align-items:center;gap:12px;">
+        <div class="topbar-left">
 
           <button
             class="icon-btn menu-btn"
             id="openSidebar"
             type="button"
             aria-label="Open sidebar"
-          >
-            ☰
-          </button>
+          >☰</button>
 
-          <div class="top-title">
-            RameezGPT
+          <div class="top-brand">
+            <img src="/logo.png" alt="RG">
+            <span>Rameez<span class="brand-accent">GPT</span></span>
           </div>
 
         </div>
 
-
-        <div style="display:flex;align-items:center;gap:10px;">
+        <div class="topbar-right">
 
           <div class="model-pill">
-            ✦ AI Assistant
+            <span class="model-spark">✦</span>
+            AI Assistant
           </div>
 
           <button
@@ -199,38 +181,27 @@
             id="clearChat"
             type="button"
             title="Clear chat"
-          >
-            Clear
-          </button>
+          >Clear</button>
 
         </div>
 
       </header>
 
-
       <!-- CHAT AREA -->
       <section class="chat-area" id="chatArea">
 
-        <!-- WELCOME SCREEN -->
         <div class="welcome" id="welcome">
 
-          <div class="welcome-orb">
-            ✦
-          </div>
+          <div class="welcome-orb">✦</div>
 
-          <div class="eyebrow">
-            YOUR AI ASSISTANT
-          </div>
+          <div class="eyebrow">YOUR AI ASSISTANT</div>
 
-          <h1>
-            Welcome to <span>RameezGPT</span>
-          </h1>
+          <h1>Welcome to <span>RameezGPT</span></h1>
 
           <p class="welcome-sub">
             Ask anything. Explore ideas, learn new things,
             write, create and get things done with AI.
           </p>
-
 
           <div class="suggestions">
 
@@ -254,12 +225,9 @@
 
         </div>
 
-
-        <!-- MESSAGES -->
         <div class="messages" id="messages"></div>
 
       </section>
-
 
       <!-- COMPOSER -->
       <footer class="composer-wrap">
@@ -284,17 +252,13 @@
               id="sendBtn"
               type="submit"
               aria-label="Send message"
-            >
-              ↑
-            </button>
+            >↑</button>
 
           </div>
 
         </form>
 
-        <div class="footer-note">
-          Powered by RameezGPT AI
-        </div>
+        <div class="footer-note">Powered by RameezGPT AI</div>
 
       </footer>
 
@@ -302,17 +266,12 @@
 
   </div>
 
-
-  <!-- MOBILE SIDEBAR OVERLAY -->
   <div class="mobile-scrim" id="scrim"></div>
-
 
   <!-- LIBRARIES -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
-
-  <!-- APPLICATION -->
   <script src="/app.js"></script>
 
 </body>
