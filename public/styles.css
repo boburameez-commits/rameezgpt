@@ -1010,3 +1010,37 @@ textarea:focus-visible {
   text-align: left !important;
 }
 
+/* RAMEEZGPT CHAT ALIGNMENT FIX */
+
+#messages .message.assistant {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: flex-start !important;
+  align-self: flex-start !important;
+  width: 100% !important;
+}
+
+#messages .message.assistant .message-content {
+  flex: 1 !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  text-align: left !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+}
+
+#messages .message.user {
+  display: flex !important;
+  flex-direction: row-reverse !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
+}
+
+#messages .message.user .message-content {
+  max-width: 82% !important;
+  margin-left: auto !important;
+  text-align: left !important;
+}
+
+
