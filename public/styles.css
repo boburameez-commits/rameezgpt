@@ -983,3 +983,30 @@ textarea:focus-visible {
     font-size: 9px;
   }
 }
+
+/* FIX: SEPARATE USER AND AI MESSAGES */
+
+.message.assistant {
+  flex-direction: row !important;
+  justify-content: flex-start !important;
+  text-align: left !important;
+}
+
+.message.assistant .message-content {
+  max-width: 100% !important;
+  padding: 2px 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  text-align: left !important;
+}
+
+.message.user {
+  flex-direction: row-reverse !important;
+  justify-content: flex-start !important;
+}
+
+.message.user .message-content {
+  text-align: left !important;
+}
+
