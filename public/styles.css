@@ -1,7 +1,7 @@
 
 /* ==========================================
-   RAMEEZGPT — FIXED PREMIUM DESIGN
-   Matches the current index.html and app.js
+   RAMEEZGPT — COMPLETE PREMIUM DESIGN
+   Chat layout fixed
 ========================================== */
 
 :root {
@@ -592,35 +592,54 @@ textarea:focus-visible {
   font-size: 10px;
 }
 
-/* MESSAGES */
+/* MESSAGES — IMPORTANT FIX */
 
 .messages {
   width: 100%;
   max-width: 850px;
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   overflow-y: auto;
   margin: 0 auto;
   padding: 25px 25px 35px;
   scroll-behavior: smooth;
 }
 
+/* Each chat message is a separate row */
+
 .message {
   width: 100%;
+  flex: 0 0 auto;
   display: flex;
   align-items: flex-start;
   gap: 12px;
   margin: 0 0 25px;
 }
 
+/* User message on right */
+
 .message.user {
   flex-direction: row-reverse;
+  justify-content: flex-start;
+}
+
+/* Assistant message on left */
+
+.message.assistant {
+  flex-direction: row;
+  justify-content: flex-start;
+  text-align: left;
 }
 
 .message-avatar {
   width: 32px;
   height: 32px;
   min-width: 32px;
+  flex: 0 0 32px;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -646,13 +665,29 @@ textarea:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* User bubble */
+
 .message.user .message-content {
   max-width: 82%;
   padding: 11px 15px;
   border: 1px solid #24483f;
   border-radius: 15px 4px 15px 15px;
   background: #12251f;
+  text-align: left;
 }
+
+/* Assistant response */
+
+.message.assistant .message-content {
+  flex: 1;
+  max-width: calc(100% - 45px);
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+/* FORMATTED AI TEXT */
 
 .message-content p {
   margin: 0 0 13px;
@@ -671,9 +706,17 @@ textarea:focus-visible {
   color: #f3f8fb;
 }
 
-.message-content h1 { font-size: 23px; }
-.message-content h2 { font-size: 20px; }
-.message-content h3 { font-size: 17px; }
+.message-content h1 {
+  font-size: 23px;
+}
+
+.message-content h2 {
+  font-size: 20px;
+}
+
+.message-content h3 {
+  font-size: 17px;
+}
 
 .message-content ul,
 .message-content ol {
@@ -984,63 +1027,26 @@ textarea:focus-visible {
   }
 }
 
-/* FIX: SEPARATE USER AND AI MESSAGES */
+/* FINAL SAFETY FIX FOR CHAT DIRECTION */
 
-.message.assistant {
-  flex-direction: row !important;
-  justify-content: flex-start !important;
-  text-align: left !important;
-}
-
-.message.assistant .message-content {
-  max-width: 100% !important;
-  padding: 2px 0 !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  text-align: left !important;
-}
-
-.message.user {
-  flex-direction: row-reverse !important;
-  justify-content: flex-start !important;
-}
-
-.message.user .message-content {
-  text-align: left !important;
-}
-
-/* RAMEEZGPT CHAT ALIGNMENT FIX */
-
-#messages .message.assistant {
+#messages {
   display: flex !important;
-  flex-direction: row !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
   justify-content: flex-start !important;
-  align-self: flex-start !important;
+}
+
+#messages > .message {
+  flex: 0 0 auto !important;
   width: 100% !important;
 }
 
-#messages .message.assistant .message-content {
-  flex: 1 !important;
-  max-width: 100% !important;
-  margin: 0 !important;
-  text-align: left !important;
-  background: transparent !important;
-  border: none !important;
-  padding: 0 !important;
+#messages > .message.assistant {
+  flex-direction: row !important;
+  justify-content: flex-start !important;
 }
 
-#messages .message.user {
-  display: flex !important;
+#messages > .message.user {
   flex-direction: row-reverse !important;
   justify-content: flex-start !important;
-  width: 100% !important;
 }
-
-#messages .message.user .message-content {
-  max-width: 82% !important;
-  margin-left: auto !important;
-  text-align: left !important;
-}
-
-
