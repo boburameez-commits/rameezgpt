@@ -1,6 +1,7 @@
 
 // ==========================================
 // RAMEEZGPT - COMPLETE APP.JS
+// KEYBOARD AUTO-OPEN FIXED
 // ==========================================
 
 // SUPABASE CONNECTION
@@ -38,10 +39,7 @@ let initializedUserId = null;
 function formatMessage(element, content) {
   const safeContent = String(content ?? "");
 
-  if (
-    window.marked &&
-    window.DOMPurify
-  ) {
+  if (window.marked && window.DOMPurify) {
     const html = window.marked.parse(safeContent, {
       breaks: true,
       gfm: true
@@ -164,7 +162,6 @@ $("googleLoginBtn").addEventListener("click", async () => {
     });
 
     if (error) throw error;
-
   } catch (error) {
     $("authMessage").textContent =
       "Google login error: " + error.message;
@@ -515,7 +512,8 @@ function newChat() {
 
   renderHistory();
   closeSidebar();
-  promptBox.focus();
+
+  // Do not automatically open the mobile keyboard.
 }
 
 function loadChat(id) {
@@ -662,7 +660,12 @@ async function sendMessage(text) {
   } finally {
     busy = false;
     $("sendBtn").disabled = false;
-    promptBox.focus();
+
+    // IMPORTANT:
+    // Do not call promptBox.focus() here.
+    // This prevents the Android keyboard from opening
+    // automatically after the AI reply.
+
     renderHistory();
   }
 }
