@@ -1,7 +1,7 @@
 
 // ==========================================
 // RAMEEZGPT — PREMIUM CHAT + VOICE
-// LOGIN + CHAT SCROLL FIX
+// PERFORMANCE + LOGIN + CHAT FIX
 // ==========================================
 
 const SUPABASE_URL = "https://jfvycghnegjlxwpuplji.supabase.co";
@@ -27,6 +27,7 @@ let selectedImage = null;
 let currentPanel = "chat";
 let authMode = "signin";
 let initializedUserId = null;
+let initializationPromise = null;
 let profileMenu = null;
 let recognition = null;
 let isListening = false;
@@ -62,6 +63,7 @@ function resetVoiceState() {
 
 function formatMessage(element, content) {
   const safe = String(content ?? "");
+
   if (window.marked && window.DOMPurify) {
     element.innerHTML = window.DOMPurify.sanitize(
       window.marked.parse(safe, { breaks:true, gfm:true }),
@@ -69,6 +71,17 @@ function formatMessage(element, content) {
     );
   } else {
     element.textContent = safe;
+  }
+}
+
+function safeGalleryLoad(userId) {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(`rameez-gallery-${userId}`) || "[]"
+    );
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
   }
 }
 
@@ -85,13 +98,14 @@ micButton.type = "button";
 micButton.className = "voice-mic-btn";
 micButton.title = "Start voice input";
 micButton.setAttribute("aria-label", "Start voice input");
-micButton.innerHTML = `
-<svg viewBox="0 0 24 24" width="20" height="20" fill="none"
-stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
-stroke-linejoin="round" aria-hidden="true">
-<rect x="9" y="2" width="6" height="12" rx="3"/>
-<path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>
-</svg>`;
+
+function micIcon(active = false) {
+  return active
+    ? `<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="3"/></svg>`
+    : `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>`;
+}
+
+micButton.innerHTML = micIcon();
 
 if (composerBottom) {
   const hint = composerBottom.querySelector(".hint");
@@ -108,11 +122,12 @@ function setVoiceStatus(message, error = false) {
 function setMicState(active) {
   isListening = active;
   micButton.classList.toggle("recording", active);
-  micButton.innerHTML = active
-    ? `<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="3"/></svg>`
-    : `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>`;
+  micButton.innerHTML = micIcon(active);
   micButton.title = active ? "Stop recording" : "Start voice input";
-  micButton.setAttribute("aria-label", active ? "Stop recording" : "Start voice input");
+  micButton.setAttribute(
+    "aria-label",
+    active ? "Stop recording" : "Start voice input"
+  );
 }
 
 function updateVoiceText(interim = "") {
@@ -124,7 +139,9 @@ function updateVoiceText(interim = "") {
 
 function stopVoiceInput() {
   if (recognition && isListening) {
-    recognition.stop();
+    try {
+      recognition.stop();
+    } catch {}
   }
 }
 
@@ -133,6 +150,8 @@ const SpeechRecognition =
 
 if (SpeechRecognition) {
   recognition = new SpeechRecognition();
+
+  // Hindi recognition setting for Indian speech.
   recognition.lang = "hi-IN";
   recognition.continuous = true;
   recognition.interimResults = true;
@@ -150,6 +169,7 @@ if (SpeechRecognition) {
 
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const transcript = event.results[i][0].transcript;
+
       if (event.results[i].isFinal) {
         finalTranscript += transcript + " ";
       } else {
@@ -204,18 +224,24 @@ if (SpeechRecognition) {
 
     try {
       recognition.start();
-    } catch (error) {
-      setVoiceStatus("Mic dobara start karne se pehle ek second ruk jao.", true);
+    } catch {
+      setVoiceStatus(
+        "Mic dobara start karne se pehle ek second ruk jao.",
+        true
+      );
     }
   });
 } else {
   micButton.addEventListener("click", () => {
-    setVoiceStatus("Voice input supported nahi hai. Android Chrome try karo.", true);
+    setVoiceStatus(
+      "Voice input supported nahi hai. Android Chrome try karo.",
+      true
+    );
   });
 }
 
 // ==========================================
-// VOICE PLAYBACK
+// VOICE PLAYBACK — LANGUAGE AWARE
 // ==========================================
 
 function stopSpeaking() {
@@ -227,6 +253,83 @@ function stopSpeaking() {
     button.classList.remove("speaking");
     button.innerHTML = "▶ <span>Listen</span>";
   });
+}
+
+function getVoiceForLanguage(language) {
+  const voices = window.speechSynthesis.getVoices() || [];
+  const prefix = language.toLowerCase().split("-")[0];
+
+  const matching = voices.filter(voice =>
+    voice.lang.toLowerCase().startsWith(prefix)
+  );
+
+  // Prefer a female-sounding voice when the device provides one.
+  const female = matching.find(voice =>
+    /female|woman|zira|samantha|heera|kalpana|priya|neerja/i.test(voice.name)
+  );
+
+  return female || matching[0] || null;
+}
+
+function splitSpeechText(text) {
+  const parts = String(text || "").match(
+    /[\u0900-\u097F]+|[\u0600-\u06FF]+|[A-Za-z0-9]+(?:['’][A-Za-z]+)?|[^\u0900-\u097F\u0600-\u06FFA-Za-z0-9]+/g
+  ) || [];
+
+  return parts.map(part => {
+    if (/[\u0900-\u097F]/.test(part)) {
+      return { text:part, lang:"hi-IN" };
+    }
+
+    if (/[\u0600-\u06FF]/.test(part)) {
+      return { text:part, lang:"ur-PK" };
+    }
+
+    return { text:part, lang:"en-IN" };
+  });
+}
+
+function speakText(text, button) {
+  const synth = window.speechSynthesis;
+  const parts = splitSpeechText(text);
+
+  if (!parts.length) return;
+
+  let index = 0;
+
+  function speakNext() {
+    if (index >= parts.length) {
+      button.classList.remove("speaking");
+      button.innerHTML = "▶ <span>Listen</span>";
+      return;
+    }
+
+    const part = parts[index++];
+    const utterance = new SpeechSynthesisUtterance(part.text);
+
+    utterance.lang = part.lang;
+    utterance.rate = 0.94;
+    utterance.pitch = 1;
+
+    const voice = getVoiceForLanguage(part.lang);
+    if (voice) utterance.voice = voice;
+
+    utterance.onstart = () => {
+      button.classList.add("speaking");
+      button.innerHTML = "■ <span>Stop</span>";
+    };
+
+    utterance.onend = speakNext;
+
+    utterance.onerror = event => {
+      if (event.error === "interrupted" || event.error === "canceled") return;
+      speakNext();
+    };
+
+    synth.speak(utterance);
+  }
+
+  speakNext();
 }
 
 function addSpeakButton(content, container) {
@@ -245,28 +348,7 @@ function addSpeakButton(content, container) {
     }
 
     stopSpeaking();
-
-    const utterance = new SpeechSynthesisUtterance(String(content || ""));
-    utterance.lang = "hi-IN";
-    utterance.rate = 1;
-    utterance.pitch = 1;
-
-    utterance.onstart = () => {
-      button.classList.add("speaking");
-      button.innerHTML = "■ <span>Stop</span>";
-    };
-
-    utterance.onend = () => {
-      button.classList.remove("speaking");
-      button.innerHTML = "▶ <span>Listen</span>";
-    };
-
-    utterance.onerror = () => {
-      button.classList.remove("speaking");
-      button.innerHTML = "▶ <span>Listen</span>";
-    };
-
-    window.speechSynthesis.speak(utterance);
+    speakText(content, button);
   };
 
   container.append(button);
@@ -293,11 +375,16 @@ function setAuthMode(mode) {
   $("authMessage").textContent = "";
 
   const signup = mode === "signup";
+
   $("authSubtitle").textContent = signup
     ? "Create your personal AI account"
     : "Sign in to your personal AI assistant";
+
   $("authSubmit").textContent = signup ? "Create Account" : "Sign In";
-  $("authPassword").autocomplete = signup ? "new-password" : "current-password";
+  $("authPassword").autocomplete = signup
+    ? "new-password"
+    : "current-password";
+
   $("authModeToggle").textContent = signup
     ? "Already have an account? Sign In"
     : "Don't have an account? Sign Up";
@@ -335,7 +422,11 @@ $("authForm").addEventListener("submit", async event => {
           "Account created! Email verify karke sign in karo.";
       }
     } else {
-      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      const { data, error } = await sb.auth.signInWithPassword({
+        email,
+        password
+      });
+
       if (error) throw error;
       await initializeUser(data.user);
     }
@@ -343,7 +434,8 @@ $("authForm").addEventListener("submit", async event => {
     $("authMessage").textContent = error.message;
   } finally {
     button.disabled = false;
-    button.textContent = authMode === "signup" ? "Create Account" : "Sign In";
+    button.textContent =
+      authMode === "signup" ? "Create Account" : "Sign In";
   }
 });
 
@@ -358,6 +450,7 @@ $("googleLoginBtn").addEventListener("click", async () => {
       provider:"google",
       options:{ redirectTo:window.location.origin }
     });
+
     if (error) throw error;
   } catch (error) {
     $("authMessage").textContent = "Google login error: " + error.message;
@@ -372,17 +465,25 @@ $("googleLoginBtn").addEventListener("click", async () => {
 
 function applyTheme(theme, save = true) {
   const light = theme === "light";
+
   document.documentElement.classList.toggle("light-theme", light);
   document.body.classList.toggle("light-theme", light);
 
   if (save && currentUser) {
-    localStorage.setItem(`rameez-theme-${currentUser.id}`, light ? "light" : "dark");
+    localStorage.setItem(
+      `rameez-theme-${currentUser.id}`,
+      light ? "light" : "dark"
+    );
   }
 }
 
 function applySavedTheme() {
   if (!currentUser) return;
-  applyTheme(localStorage.getItem(`rameez-theme-${currentUser.id}`) || "dark", false);
+
+  applyTheme(
+    localStorage.getItem(`rameez-theme-${currentUser.id}`) || "dark",
+    false
+  );
 }
 
 // ==========================================
@@ -392,51 +493,95 @@ function applySavedTheme() {
 async function initializeUser(user) {
   if (!user) return;
 
-  currentUser = user;
-  applySavedTheme();
-  showApp();
+  if (initializedUserId === user.id) {
+    currentUser = user;
+    showApp();
+    return;
+  }
 
-  $("profileName").textContent =
-    user.user_metadata?.full_name || user.email?.split("@")[0] || "User";
-  $("profileEmail").textContent = user.email || "";
+  if (initializationPromise) {
+    await initializationPromise;
 
-  if (initializedUserId === user.id) return;
-  initializedUserId = user.id;
+    if (initializedUserId === user.id) return;
+  }
 
-  gallery = JSON.parse(localStorage.getItem(`rameez-gallery-${user.id}`) || "[]");
+  initializationPromise = (async () => {
+    currentUser = user;
+    applySavedTheme();
+    showApp();
 
-  try {
-    const { data, error } = await sb.from("chats")
-      .select("id,title,created_at")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending:true });
+    $("profileName").textContent =
+      user.user_metadata?.full_name ||
+      user.email?.split("@")[0] ||
+      "User";
 
-    if (error) throw error;
+    $("profileEmail").textContent = user.email || "";
 
-    chats = (data || []).map(chat => ({
-      id:chat.id,
-      title:chat.title,
-      messages:[]
-    }));
+    gallery = safeGalleryLoad(user.id);
 
-    for (const chat of chats) {
-      const result = await sb.from("messages")
-        .select("id,role,content,created_at")
-        .eq("chat_id", chat.id)
+    try {
+      const { data, error } = await sb.from("chats")
+        .select("id,title,created_at")
+        .eq("user_id", user.id)
         .order("created_at", { ascending:true });
 
-      if (result.error) throw result.error;
-      chat.messages = result.data || [];
+      if (error) throw error;
+
+      const loadedChats = (data || []).map(chat => ({
+        id:chat.id,
+        title:chat.title,
+        messages:[]
+      }));
+
+      // PERFORMANCE FIX:
+      // All chat messages load in one database request,
+      // instead of one request for every individual chat.
+      if (loadedChats.length) {
+        const ids = loadedChats.map(chat => chat.id);
+
+        const { data:allMessages, error:messageError } = await sb.from("messages")
+          .select("id,chat_id,role,content,created_at")
+          .in("chat_id", ids)
+          .order("created_at", { ascending:true });
+
+        if (messageError) throw messageError;
+
+        const messageMap = new Map();
+
+        for (const message of (allMessages || [])) {
+          if (!messageMap.has(message.chat_id)) {
+            messageMap.set(message.chat_id, []);
+          }
+
+          messageMap.get(message.chat_id).push(message);
+        }
+
+        for (const chat of loadedChats) {
+          chat.messages = messageMap.get(chat.id) || [];
+        }
+      }
+
+      chats = loadedChats;
+      initializedUserId = user.id;
+
+      renderHistory();
+
+      // Login always opens a fresh chat.
+      currentId = null;
+      newChat();
+
+    } catch (error) {
+      initializedUserId = null;
+      chats = [];
+      renderHistory();
+      alert("Chat loading error: " + error.message);
     }
+  })();
 
-    // FIX: Login ke baad purani chat auto-open nahi hogi.
-    // Recent chats sidebar mein rahengi.
-    renderHistory();
-    currentId = null;
-    newChat();
-
-  } catch (error) {
-    alert("Chat loading error: " + error.message);
+  try {
+    await initializationPromise;
+  } finally {
+    initializationPromise = null;
   }
 }
 
@@ -448,6 +593,7 @@ sb.auth.onAuthStateChange((event, session) => {
 
     currentUser = null;
     initializedUserId = null;
+    initializationPromise = null;
     chats = [];
     gallery = [];
     currentId = null;
@@ -471,6 +617,7 @@ attachBtn.type = "button";
 attachBtn.className = "icon-btn attach-btn";
 attachBtn.title = "Attach photo";
 attachBtn.setAttribute("aria-label", "Attach photo");
+
 attachBtn.innerHTML = `
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
 stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
@@ -486,9 +633,13 @@ fileInput.accept = "image/jpeg,image/png,image/webp";
 fileInput.hidden = true;
 
 const preview = document.createElement("div");
-preview.style.cssText = "display:none;padding:8px;font-size:13px;color:var(--text);";
+preview.style.cssText =
+  "display:none;padding:8px;font-size:13px;color:var(--text);";
 
-composerBottom.insertBefore(attachBtn, sendButton);
+if (composerBottom) {
+  composerBottom.insertBefore(attachBtn, sendButton);
+}
+
 composer.append(fileInput);
 composer.insertBefore(preview, composerBottom);
 
@@ -511,6 +662,7 @@ fileInput.onchange = () => {
   }
 
   const reader = new FileReader();
+
   reader.onload = () => {
     selectedImage = {
       mimeType:file.type,
@@ -519,6 +671,7 @@ fileInput.onchange = () => {
     };
 
     preview.innerHTML = "";
+
     const label = document.createElement("span");
     label.textContent = "📷 " + file.name + " ";
 
@@ -529,6 +682,11 @@ fileInput.onchange = () => {
 
     preview.append(label, remove);
     preview.style.display = "block";
+  };
+
+  reader.onerror = () => {
+    alert("Photo read nahi ho saki. Dobara try karo.");
+    clearImage();
   };
 
   reader.readAsDataURL(file);
@@ -548,14 +706,19 @@ function clearImage() {
 function saveGalleryImage(imageData, name) {
   if (!currentUser) return;
 
+  const userId = currentUser.id;
   const img = new Image();
+
   img.onload = () => {
     const canvas = document.createElement("canvas");
     const scale = Math.min(1, 500 / Math.max(img.width, img.height));
 
     canvas.width = Math.round(img.width * scale);
     canvas.height = Math.round(img.height * scale);
-    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    canvas.getContext("2d").drawImage(
+      img, 0, 0, canvas.width, canvas.height
+    );
 
     gallery.unshift({
       id:String(Date.now()),
@@ -567,7 +730,10 @@ function saveGalleryImage(imageData, name) {
     gallery = gallery.slice(0, 12);
 
     try {
-      localStorage.setItem(`rameez-gallery-${currentUser.id}`, JSON.stringify(gallery));
+      localStorage.setItem(
+        `rameez-gallery-${userId}`,
+        JSON.stringify(gallery)
+      );
     } catch {
       alert("Gallery storage is full. Remove some old images.");
     }
@@ -596,13 +762,16 @@ function renderHistory(filter = "") {
   historyEl.innerHTML = "";
 
   const filtered = chats.slice().reverse().filter(chat =>
-    (chat.title || "New conversation").toLowerCase().includes(filter.toLowerCase())
+    (chat.title || "New conversation")
+      .toLowerCase()
+      .includes(filter.toLowerCase())
   );
 
   if (!filtered.length) {
     const empty = document.createElement("p");
     empty.textContent = filter ? "No matching chats" : "No chats yet";
-    empty.style.cssText = "font-size:12px;color:var(--muted);padding:8px;";
+    empty.style.cssText =
+      "font-size:12px;color:var(--muted);padding:8px;";
     historyEl.append(empty);
     return;
   }
@@ -613,7 +782,9 @@ function renderHistory(filter = "") {
 
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "history-item" + (chat.id === currentId ? " active" : "");
+    button.className =
+      "history-item" + (chat.id === currentId ? " active" : "");
+
     button.textContent = chat.title || "New conversation";
     button.title = chat.title || "New conversation";
     button.onclick = () => loadChat(chat.id);
@@ -626,8 +797,10 @@ function renderHistory(filter = "") {
 
     more.onclick = event => {
       event.stopPropagation();
+
       const existing = row.querySelector(".chat-context-menu");
       closeChatMenus();
+
       if (existing) return;
 
       const menu = document.createElement("div");
@@ -661,16 +834,21 @@ function renderHistory(filter = "") {
 
 async function renameChat(id) {
   const chat = chats.find(item => item.id === id);
-  if (!chat) return;
+  if (!chat || !currentUser) return;
 
   const newTitle = prompt("Enter a new chat name:", chat.title || "");
   if (newTitle === null) return;
 
   const cleanTitle = newTitle.trim();
+
   if (!cleanTitle) {
     alert("Chat name cannot be empty.");
     return;
   }
+
+  const oldTitle = chat.title;
+  chat.title = cleanTitle;
+  renderHistory($("chatSearch").value);
 
   try {
     const { error } = await sb.from("chats")
@@ -680,36 +858,62 @@ async function renameChat(id) {
 
     if (error) throw error;
 
-    chat.title = cleanTitle;
-    renderHistory($("chatSearch").value);
   } catch (error) {
+    chat.title = oldTitle;
+    renderHistory($("chatSearch").value);
     alert("Could not rename chat: " + error.message);
   }
 }
 
+// ==========================================
+// DELETE CHAT — INSTANT SIDEBAR UPDATE
+// ==========================================
+
 async function deleteChat(id) {
   const chat = chats.find(item => item.id === id);
-  if (!chat) return;
+  if (!chat || !currentUser) return;
 
-  if (!confirm(`Delete "${chat.title || "this chat"}"?\n\nMessages will also be deleted.`)) return;
+  if (!confirm(
+    `Delete "${chat.title || "this chat"}"?\n\nMessages will also be deleted.`
+  )) return;
+
+  const oldChats = chats.slice();
+  const wasCurrent = currentId === id;
+
+  // Remove from the interface immediately.
+  chats = chats.filter(item => item.id !== id);
+
+  if (wasCurrent) {
+    currentId = null;
+    newChat();
+  }
+
+  renderHistory($("chatSearch").value);
 
   try {
-    const messagesResult = await sb.from("messages").delete().eq("chat_id", id);
+    const messagesResult = await sb.from("messages")
+      .delete()
+      .eq("chat_id", id);
+
     if (messagesResult.error) throw messagesResult.error;
 
-    const chatResult = await sb.from("chats").delete()
-      .eq("id", id).eq("user_id", currentUser.id);
+    const chatResult = await sb.from("chats")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", currentUser.id);
+
     if (chatResult.error) throw chatResult.error;
 
-    chats = chats.filter(item => item.id !== id);
+  } catch (error) {
+    // Restore the chat if database deletion failed.
+    chats = oldChats;
 
-    if (currentId === id) {
-      currentId = null;
-      newChat();
+    if (wasCurrent) {
+      currentId = id;
+      showChat();
     }
 
     renderHistory($("chatSearch").value);
-  } catch (error) {
     alert("Could not delete chat: " + error.message);
   }
 }
@@ -733,15 +937,19 @@ function addMessage(role, content, extraClass = "", imageUrl = null) {
     const img = document.createElement("img");
     img.src = imageUrl;
     img.alt = "Uploaded photo";
-    img.style.cssText = "display:block;max-width:220px;max-height:220px;object-fit:contain;border-radius:12px;margin-bottom:8px;";
+    img.style.cssText =
+      "display:block;max-width:220px;max-height:220px;object-fit:contain;border-radius:12px;margin-bottom:8px;";
     text.append(img);
   }
 
   const messageText = document.createElement("div");
   messageText.className = "formatted-message";
 
-  if (extraClass === "typing") messageText.textContent = content;
-  else formatMessage(messageText, content);
+  if (extraClass === "typing") {
+    messageText.textContent = content;
+  } else {
+    formatMessage(messageText, content);
+  }
 
   text.append(messageText);
 
@@ -752,8 +960,6 @@ function addMessage(role, content, extraClass = "", imageUrl = null) {
   row.append(avatar, text);
   messagesEl.append(row);
 
-  // FIX: User message par latest position dikhao.
-  // Assistant reply par uske start ko viewport ke top par lao.
   if (role === "user") {
     messagesEl.scrollTop = messagesEl.scrollHeight;
   } else if (role === "assistant" && extraClass !== "typing") {
@@ -774,9 +980,10 @@ function renderMessages() {
 
   if (!hasMessages) return;
 
-  chat.messages.forEach(message => addMessage(message.role, message.content));
+  chat.messages.forEach(message => {
+    addMessage(message.role, message.content);
+  });
 
-  // Existing chat open karne par latest conversation dikhana.
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
@@ -792,11 +999,13 @@ function newChat() {
   stopSpeaking();
   currentId = null;
   currentPanel = "chat";
+
   panel.style.display = "none";
   messagesEl.style.display = "flex";
   composer.style.display = "block";
   messagesEl.innerHTML = "";
   welcome.style.display = "block";
+
   resetVoiceState();
   clearImage();
   renderHistory();
@@ -829,7 +1038,12 @@ async function ensureChat(firstText) {
 
     if (error) throw error;
 
-    chats.push({ id:data.id, title:data.title, messages:[] });
+    chats.push({
+      id:data.id,
+      title:data.title,
+      messages:[]
+    });
+
     currentId = data.id;
   }
 
@@ -838,13 +1052,17 @@ async function ensureChat(firstText) {
 
 async function saveMessage(chatId, role, content) {
   const { error } = await sb.from("messages")
-    .insert({ chat_id:chatId, role, content });
+    .insert({
+      chat_id:chatId,
+      role,
+      content
+    });
 
   if (error) throw error;
 }
 
 // ==========================================
-// SEND MESSAGE
+// SEND MESSAGE — ERROR HANDLING FIX
 // ==========================================
 
 async function sendMessage(text) {
@@ -872,8 +1090,17 @@ async function sendMessage(text) {
       saveGalleryImage(imageToSend.dataUrl, imageToSend.name);
     }
 
-    chat.messages.push({ role:"user", content:messageText });
-    addMessage("user", messageText, "", imageToSend ? imageToSend.dataUrl : null);
+    chat.messages.push({
+      role:"user",
+      content:messageText
+    });
+
+    addMessage(
+      "user",
+      messageText,
+      "",
+      imageToSend ? imageToSend.dataUrl : null
+    );
 
     promptBox.value = "";
     resetPromptHeight();
@@ -883,7 +1110,16 @@ async function sendMessage(text) {
     clearImage();
     welcome.style.display = "none";
 
-    await saveMessage(chat.id, "user", messageText);
+    // Save user message, but don't block the AI request
+    // if database saving fails.
+    let userSaveError = null;
+
+    try {
+      await saveMessage(chat.id, "user", messageText);
+    } catch (error) {
+      userSaveError = error;
+      console.error("User message save failed:", error);
+    }
 
     typing = addMessage("assistant", "Thinking…", "typing");
     renderHistory();
@@ -902,25 +1138,89 @@ async function sendMessage(text) {
       };
     }
 
-    const response = await fetch("/api/chat", {
-      method:"POST",
-      headers:{ "Content-Type":"application/json" },
-      body:JSON.stringify(body)
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 70000);
+
+    let response;
+    let responseText;
+
+    try {
+      response = await fetch("/api/chat", {
+        method:"POST",
+        headers:{ "Content-Type":"application/json" },
+        body:JSON.stringify(body),
+        signal:controller.signal
+      });
+
+      responseText = await response.text();
+    } catch (error) {
+      if (error.name === "AbortError") {
+        throw new Error("Request timed out. Thodi der baad dobara try karo.");
+      }
+
+      throw new Error(
+        "Server se connection nahi ho raha. Internet ya server check karo."
+      );
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    let data;
+
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      throw new Error(
+        response.ok
+          ? "Server ka response samajh nahi aaya. Dobara try karo."
+          : `Server error (${response.status}). Thodi der baad try karo.`
+      );
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || `AI request failed (${response.status}).`
+      );
+    }
+
+    if (!data.reply || typeof data.reply !== "string") {
+      throw new Error("AI ne empty response diya. Dobara try karo.");
+    }
+
+    if (typing) {
+      typing.remove();
+      typing = null;
+    }
+
+    chat.messages.push({
+      role:"assistant",
+      content:data.reply
     });
 
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "AI request failed.");
-
-    typing.remove();
-    typing = null;
-
-    chat.messages.push({ role:"assistant", content:data.reply });
     addMessage("assistant", data.reply);
-    await saveMessage(chat.id, "assistant", data.reply);
+
+    // A successful AI reply should remain visible even if
+    // saving that reply to the database fails.
+    try {
+      await saveMessage(chat.id, "assistant", data.reply);
+    } catch (error) {
+      console.error("Assistant message save failed:", error);
+      addMessage(
+        "assistant",
+        "Note: Reply aa gaya, lekin chat history mein save nahi ho saka."
+      );
+    }
+
+    if (userSaveError) {
+      console.warn("User message could not be saved:", userSaveError);
+    }
 
   } catch (error) {
     if (typing) typing.remove();
+
+    console.error("Chat request failed:", error);
     addMessage("assistant", "Error: " + error.message);
+
   } finally {
     busy = false;
     sendButton.disabled = false;
@@ -949,33 +1249,40 @@ function renderPanel(type) {
 
   const heading = document.createElement("h2");
   heading.textContent = type === "images" ? "Your Images" : "Your Library";
-  heading.style.cssText = "font-size:26px;font-weight:800;margin:0 0 8px;color:var(--text)";
+  heading.style.cssText =
+    "font-size:26px;font-weight:800;margin:0 0 8px;color:var(--text)";
 
   const description = document.createElement("p");
   description.textContent = "Your saved photo collection.";
-  description.style.cssText = "font-size:13px;color:var(--muted);margin:0 0 24px";
+  description.style.cssText =
+    "font-size:13px;color:var(--muted);margin:0 0 24px";
 
   const grid = document.createElement("div");
-  grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px";
+  grid.style.cssText =
+    "display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px";
 
   if (!gallery.length) {
     const empty = document.createElement("p");
     empty.textContent = "No photos yet. Upload a photo in a chat.";
-    empty.style.cssText = "color:var(--muted);padding:25px;grid-column:1/-1";
+    empty.style.cssText =
+      "color:var(--muted);padding:25px;grid-column:1/-1";
     grid.append(empty);
   }
 
   gallery.forEach(item => {
     const card = document.createElement("div");
-    card.style.cssText = "background:var(--panel);border:1px solid var(--line);border-radius:13px;overflow:hidden";
+    card.style.cssText =
+      "background:var(--panel);border:1px solid var(--line);border-radius:13px;overflow:hidden";
 
     const img = document.createElement("img");
     img.src = item.image;
     img.alt = item.name;
-    img.style.cssText = "width:100%;height:130px;object-fit:cover;display:block";
+    img.style.cssText =
+      "width:100%;height:130px;object-fit:cover;display:block";
 
     const details = document.createElement("div");
-    details.style.cssText = "padding:10px;font-size:11px;color:var(--text)";
+    details.style.cssText =
+      "padding:10px;font-size:11px;color:var(--text)";
 
     const name = document.createElement("div");
     name.textContent = item.name;
@@ -987,11 +1294,17 @@ function renderPanel(type) {
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "Remove";
-    remove.style.cssText = "margin-top:9px;border:0;background:transparent;color:#ff9292;cursor:pointer";
+    remove.style.cssText =
+      "margin-top:9px;border:0;background:transparent;color:#ff9292;cursor:pointer";
 
     remove.onclick = () => {
       gallery = gallery.filter(photo => photo.id !== item.id);
-      localStorage.setItem(`rameez-gallery-${currentUser.id}`, JSON.stringify(gallery));
+
+      localStorage.setItem(
+        `rameez-gallery-${currentUser.id}`,
+        JSON.stringify(gallery)
+      );
+
       renderPanel(type);
     };
 
@@ -1056,10 +1369,13 @@ function renderSettings() {
 
   const savedMessage = document.createElement("div");
   savedMessage.className = "settings-saved";
-  savedMessage.textContent = "✓ Your preference is saved automatically.";
+  savedMessage.textContent =
+    "✓ Your preference is saved automatically.";
 
   function updateButtons() {
-    const isLight = document.documentElement.classList.contains("light-theme");
+    const isLight =
+      document.documentElement.classList.contains("light-theme");
+
     darkButton.classList.toggle("selected", !isLight);
     lightButton.classList.toggle("selected", isLight);
   }
@@ -1078,6 +1394,7 @@ function renderSettings() {
   card.append(title, info, options, savedMessage);
   page.append(back, heading, description, card);
   panel.append(page);
+
   updateButtons();
 }
 
@@ -1097,10 +1414,12 @@ function addProfileMenuItem(menu, label, icon, action, extraClass = "") {
   button.type = "button";
   button.className = extraClass;
   button.textContent = `${icon} ${label}`;
+
   button.onclick = () => {
     closeProfileMenu();
     action();
   };
+
   menu.append(button);
 }
 
@@ -1136,11 +1455,22 @@ function openProfileMenu() {
     );
   });
 
-  addProfileMenuItem(profileMenu, "Settings", "⚙", renderSettings);
+  addProfileMenuItem(
+    profileMenu,
+    "Settings",
+    "⚙",
+    renderSettings
+  );
 
   addProfileMenuItem(profileMenu, "Help", "❔", () => {
     alert(
-      "RameezGPT Help\n\n• Type a message to chat with AI.\n• Tap the microphone to speak.\n• Tap Listen below an AI response to hear it.\n• Attach photos using the photo icon.\n• Rename or delete chats using the three dots.\n• Your chats are saved to your account."
+      "RameezGPT Help\n\n" +
+      "• Type a message to chat with AI.\n" +
+      "• Tap the microphone to speak.\n" +
+      "• Tap Listen below an AI response to hear it.\n" +
+      "• Attach photos using the photo icon.\n" +
+      "• Rename or delete chats using the three dots.\n" +
+      "• Your chats are saved to your account."
     );
   });
 
@@ -1148,7 +1478,14 @@ function openProfileMenu() {
   divider.className = "profile-menu-divider";
   profileMenu.append(divider);
 
-  addProfileMenuItem(profileMenu, "Log out", "↪", logoutUser, "menu-logout");
+  addProfileMenuItem(
+    profileMenu,
+    "Log out",
+    "↪",
+    logoutUser,
+    "menu-logout"
+  );
+
   document.body.append(profileMenu);
 }
 
@@ -1161,7 +1498,10 @@ async function logoutUser() {
   }
 
   const { error } = await sb.auth.signOut();
-  if (error) alert("Could not sign out: " + error.message);
+
+  if (error) {
+    alert("Could not sign out: " + error.message);
+  }
 }
 
 const profileRow = document.querySelector(".sidebar-bottom > .profile-row");
@@ -1171,7 +1511,9 @@ if (profileRow) {
   profileRow.setAttribute("role", "button");
   profileRow.setAttribute("tabindex", "0");
   profileRow.setAttribute("aria-label", "Open account menu");
+
   profileRow.addEventListener("click", openProfileMenu);
+
   profileRow.addEventListener("keydown", event => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -1185,12 +1527,16 @@ document.addEventListener("click", event => {
     profileMenu &&
     !profileMenu.contains(event.target) &&
     !profileRow?.contains(event.target)
-  ) closeProfileMenu();
+  ) {
+    closeProfileMenu();
+  }
 
   if (
     !event.target.closest(".history-row") &&
     !event.target.closest(".chat-context-menu")
-  ) closeChatMenus();
+  ) {
+    closeChatMenus();
+  }
 });
 
 document.addEventListener("keydown", event => {
@@ -1201,7 +1547,9 @@ document.addEventListener("keydown", event => {
 
     if (isListening) stopVoiceInput();
 
-    if ($("sidebar").classList.contains("open")) closeSidebar();
+    if ($("sidebar").classList.contains("open")) {
+      closeSidebar();
+    }
   }
 });
 
@@ -1258,7 +1606,9 @@ composer.addEventListener("submit", event => {
     stopVoiceInput();
   }
 
-  if (currentPanel !== "chat") showChat();
+  if (currentPanel !== "chat") {
+    showChat();
+  }
 
   sendMessage(textToSend);
 });
@@ -1289,10 +1639,14 @@ async function startApp() {
 
   try {
     const { data, error } = await sb.auth.getSession();
+
     if (error) throw error;
 
-    if (data.session?.user) await initializeUser(data.session.user);
-    else showAuth();
+    if (data.session?.user) {
+      await initializeUser(data.session.user);
+    } else {
+      showAuth();
+    }
   } catch (error) {
     showAuth("Login error: " + error.message);
   }
