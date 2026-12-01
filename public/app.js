@@ -1,7 +1,7 @@
 
 // ==========================================
 // RAMEEZGPT - COMPLETE APP.JS
-// PREMIUM CHAT + ACCOUNT + APPEARANCE SETTINGS
+// PREMIUM CHAT + ACCOUNT + VOICE CHAT
 // Existing features preserved
 // ==========================================
 
@@ -30,8 +30,14 @@ let authMode = "signin";
 let initializedUserId = null;
 let profileMenu = null;
 
+// VOICE STATE
+let recognition = null;
+let isListening = false;
+let speechBaseText = "";
+let finalTranscript = "";
+
 // ==========================================
-// PREMIUM MENU STYLES
+// PREMIUM MENU + VOICE STYLES
 // ==========================================
 
 const extraStyles = document.createElement("style");
@@ -51,7 +57,15 @@ extraStyles.textContent = `
 .profile-menu-user span{display:block;color:#8b9aa8;font-size:11px;margin-top:4px;overflow:hidden;text-overflow:ellipsis}
 .profile-menu .menu-logout{color:#ff9292}
 .profile-menu-divider{height:1px;background:#263744;margin:5px 2px}
-@media(max-width:760px){.profile-menu{left:12px;bottom:82px}}
+.voice-mic-btn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 39px;width:39px;height:39px;border:1px solid var(--line);border-radius:11px;background:var(--panel2);color:var(--text);font-size:17px;cursor:pointer;transition:.2s}
+.voice-mic-btn:hover{border-color:var(--green);color:var(--green)}
+.voice-mic-btn.recording{border-color:#ff6464;background:rgba(255,80,80,.13);color:#ff7777;animation:voicePulse 1.2s infinite}
+@keyframes voicePulse{0%,100%{box-shadow:0 0 0 0 rgba(255,90,90,.25)}50%{box-shadow:0 0 0 7px rgba(255,90,90,0)}}
+.voice-status{font-size:10px;line-height:1.3;color:var(--green);max-width:160px}
+.voice-status.error{color:var(--danger)}
+.voice-speak-btn{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:0 10px;margin-top:12px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--muted);font-size:11px;font-weight:700;cursor:pointer;transition:.2s}
+.voice-speak-btn:hover{border-color:var(--green);color:var(--green)}
+@media(max-width:760px){.profile-menu{left:12px;bottom:82px}.voice-mic-btn{flex-basis:36px;width:36px;height:36px}.voice-status{max-width:105px;font-size:9px}}
 `;
 document.head.append(extraStyles);
 
@@ -69,6 +83,210 @@ function formatMessage(element, content) {
   } else {
     element.textContent = safeContent;
   }
+}
+
+// ==========================================
+// VOICE CHAT — SPEECH TO TEXT
+// ==========================================
+
+const voiceStatus = document.createElement("span");
+voiceStatus.className = "voice-status";
+voiceStatus.setAttribute("aria-live", "polite");
+voiceStatus.textContent = "";
+
+const composerBottom = composer.querySelector(".composer-bottom");
+const sendButton = $("sendBtn");
+
+if (composerBottom) {
+  const hint = composerBottom.querySelector(".hint");
+  if (hint) hint.insertAdjacentElement("afterend", voiceStatus);
+  else composerBottom.prepend(voiceStatus);
+}
+
+const micButton = document.createElement("button");
+micButton.type = "button";
+micButton.className = "voice-mic-btn";
+micButton.textContent = "🎙";
+micButton.title = "Speak to RameezGPT";
+micButton.setAttribute("aria-label", "Start voice input");
+
+if (composerBottom && sendButton) {
+  composerBottom.insertBefore(micButton, sendButton);
+}
+
+function setVoiceStatus(message, error = false) {
+  voiceStatus.textContent = message;
+  voiceStatus.classList.toggle("error", error);
+}
+
+function setMicState(active) {
+  isListening = active;
+  micButton.classList.toggle("recording", active);
+  micButton.textContent = active ? "■" : "🎙";
+  micButton.title = active ? "Stop recording" : "Speak to RameezGPT";
+  micButton.setAttribute(
+    "aria-label",
+    active ? "Stop voice recording" : "Start voice input"
+  );
+}
+
+function updateVoiceText(interim = "") {
+  const spoken = (finalTranscript + interim).trim();
+  promptBox.value = [speechBaseText.trim(), spoken]
+    .filter(Boolean)
+    .join(" ");
+  promptBox.dispatchEvent(new Event("input", { bubbles:true }));
+  promptBox.style.height = "auto";
+  promptBox.style.height = Math.min(promptBox.scrollHeight, 160) + "px";
+}
+
+function stopVoiceInput() {
+  if (recognition && isListening) {
+    recognition.stop();
+  }
+}
+
+const SpeechRecognition =
+  window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (SpeechRecognition) {
+  recognition = new SpeechRecognition();
+  recognition.lang = "hi-IN";
+  recognition.continuous = true;
+  recognition.interimResults = true;
+
+  recognition.onstart = () => {
+    setMicState(true);
+    setVoiceStatus("Listening... Speak now");
+  };
+
+  recognition.onresult = event => {
+    let interim = "";
+
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const transcript = event.results[i][0].transcript;
+
+      if (event.results[i].isFinal) {
+        finalTranscript += transcript + " ";
+      } else {
+        interim += transcript;
+      }
+    }
+
+    updateVoiceText(interim);
+  };
+
+  recognition.onerror = event => {
+    const errors = {
+      "not-allowed":"Microphone permission allow karo.",
+      "audio-capture":"Microphone nahi mil raha.",
+      "no-speech":"Awaaz sunai nahi di. Dobara try karo.",
+      "network":"Voice recognition ke liye internet check karo."
+    };
+
+    setVoiceStatus(
+      errors[event.error] || "Voice input mein problem aayi.",
+      true
+    );
+  };
+
+  recognition.onend = () => {
+    setMicState(false);
+
+    if (finalTranscript.trim()) {
+      updateVoiceText();
+      setVoiceStatus("Voice text added. Ab Send dabao.");
+    } else if (!voiceStatus.classList.contains("error")) {
+      setVoiceStatus("");
+    }
+
+    finalTranscript = "";
+  };
+
+  micButton.addEventListener("click", () => {
+    if (isListening) {
+      stopVoiceInput();
+      return;
+    }
+
+    speechBaseText = promptBox.value;
+    finalTranscript = "";
+    setVoiceStatus("");
+
+    try {
+      recognition.start();
+    } catch (error) {
+      setVoiceStatus("Mic dobara start karne se pehle ruk jao.", true);
+    }
+  });
+} else {
+  micButton.addEventListener("click", () => {
+    setVoiceStatus(
+      "Voice input supported nahi hai. Chrome browser try karo.",
+      true
+    );
+  });
+}
+
+// ==========================================
+// VOICE CHAT — AI RESPONSE PLAYBACK
+// ==========================================
+
+function stopSpeaking() {
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+
+  document.querySelectorAll(".voice-speak-btn").forEach(button => {
+    button.textContent = "🔊 Listen";
+    button.classList.remove("speaking");
+  });
+}
+
+function addSpeakButton(content, messageText) {
+  if (!("speechSynthesis" in window)) return;
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "voice-speak-btn";
+  button.textContent = "🔊 Listen";
+  button.title = "Listen to AI response";
+
+  button.onclick = () => {
+    if (button.classList.contains("speaking")) {
+      stopSpeaking();
+      return;
+    }
+
+    stopSpeaking();
+
+    const text = String(content || "").trim();
+    if (!text) return;
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "hi-IN";
+    utterance.rate = 1;
+    utterance.pitch = 1;
+
+    utterance.onstart = () => {
+      button.textContent = "⏹ Stop";
+      button.classList.add("speaking");
+    };
+
+    utterance.onend = () => {
+      button.textContent = "🔊 Listen";
+      button.classList.remove("speaking");
+    };
+
+    utterance.onerror = () => {
+      button.textContent = "🔊 Listen";
+      button.classList.remove("speaking");
+    };
+
+    window.speechSynthesis.speak(utterance);
+  };
+
+  messageText.append(button);
 }
 
 // ==========================================
@@ -248,6 +466,8 @@ async function initializeUser(user) {
 
 sb.auth.onAuthStateChange((event, session) => {
   if (event === "SIGNED_OUT") {
+    stopSpeaking();
+    stopVoiceInput();
     currentUser = null;
     initializedUserId = null;
     chats = [];
@@ -289,7 +509,6 @@ fileInput.hidden = true;
 const preview = document.createElement("div");
 preview.style.cssText = "display:none;padding:8px;font-size:13px;color:#cbd5df;";
 
-const composerBottom = composer.querySelector(".composer-bottom");
 if (composerBottom) {
   composerBottom.insertBefore(attachBtn, composerBottom.querySelector("#sendBtn"));
 }
@@ -550,6 +769,11 @@ function addMessage(role, content, extraClass = "", imageUrl = null) {
   else formatMessage(messageText, content);
 
   text.append(messageText);
+
+  if (role === "assistant" && extraClass !== "typing") {
+    addSpeakButton(content, text);
+  }
+
   row.append(avatar, text);
   messagesEl.append(row);
   messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -574,6 +798,7 @@ function showChat() {
 }
 
 function newChat() {
+  stopSpeaking();
   currentId = null;
   currentPanel = "chat";
   panel.style.display = "none";
@@ -589,6 +814,7 @@ function newChat() {
 }
 
 function loadChat(id) {
+  stopSpeaking();
   currentId = id;
   showChat();
   renderHistory();
@@ -631,6 +857,8 @@ async function saveMessage(chatId, role, content) {
 async function sendMessage(text) {
   const clean = text.trim();
   if ((!clean && !selectedImage) || busy || !currentUser) return;
+
+  stopVoiceInput();
 
   const imageToSend = selectedImage;
   const messageText = clean || "Please describe this photo.";
@@ -920,7 +1148,7 @@ function openProfileMenu() {
 
   addProfileMenuItem(profileMenu, "Help", "❔", () => {
     alert(
-      "RameezGPT Help\n\n• Type a message to chat with AI.\n• Use the attachment icon to upload a photo.\n• Use the three dots beside a chat to rename or delete it.\n• Your chats are saved to your account.\n• Change Dark or Light Mode in Settings."
+      "RameezGPT Help\n\n• Type a message to chat with AI.\n• Use the microphone to speak your message.\n• Press Listen below an AI response to hear it.\n• Use the attachment icon to upload a photo.\n• Use the three dots beside a chat to rename or delete it.\n• Your chats are saved to your account.\n• Change Dark or Light Mode in Settings."
     );
   });
 
@@ -933,6 +1161,8 @@ function openProfileMenu() {
 }
 
 async function logoutUser() {
+  stopSpeaking();
+  stopVoiceInput();
   const { error } = await sb.auth.signOut();
   if (error) alert("Could not sign out: " + error.message);
 }
@@ -972,6 +1202,8 @@ document.addEventListener("keydown", event => {
   if (event.key === "Escape") {
     closeProfileMenu();
     closeChatMenus();
+    stopSpeaking();
+    stopVoiceInput();
   }
 });
 
@@ -1020,6 +1252,7 @@ $("scrim").onclick = closeSidebar;
 
 composer.addEventListener("submit", event => {
   event.preventDefault();
+  stopVoiceInput();
   if (currentPanel !== "chat") showChat();
   sendMessage(promptBox.value);
 });
