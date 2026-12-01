@@ -2,6 +2,7 @@
 // ==========================================
 // RAMEEZGPT — PREMIUM CHAT + VOICE
 // PERFORMANCE + LOGIN + CHAT FIX
+// MALE VOICE + CLEAN SPEECH + ROMAN INPUT
 // ==========================================
 
 const SUPABASE_URL = "https://jfvycghnegjlxwpuplji.supabase.co";
@@ -151,8 +152,9 @@ const SpeechRecognition =
 if (SpeechRecognition) {
   recognition = new SpeechRecognition();
 
-  // Hindi recognition setting for Indian speech.
-  recognition.lang = "hi-IN";
+  // English-India usually produces Roman/English letters
+  // for Hinglish speech. Pure Hindi recognition may vary.
+  recognition.lang = "en-IN";
   recognition.continuous = true;
   recognition.interimResults = true;
   recognition.maxAlternatives = 1;
@@ -241,7 +243,7 @@ if (SpeechRecognition) {
 }
 
 // ==========================================
-// VOICE PLAYBACK — LANGUAGE AWARE
+// VOICE PLAYBACK — MALE + CLEAN SPEECH
 // ==========================================
 
 function stopSpeaking() {
@@ -255,6 +257,27 @@ function stopSpeaking() {
   });
 }
 
+// Remove Markdown, code, emojis, links and decorative symbols.
+function cleanSpeechText(text) {
+  return String(text || "")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/^\s{0,3}#{1,6}\s*/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/^\s*\d+\.\s+/gm, "")
+    .replace(/[*_~#>|]/g, "")
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
+    .replace(/[^\p{L}\p{N}\s.,?!'’؛،؟-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// Prefer a male-named voice when the device has one.
+// Browser voices do not always expose reliable gender information.
 function getVoiceForLanguage(language) {
   const voices = window.speechSynthesis.getVoices() || [];
   const prefix = language.toLowerCase().split("-")[0];
@@ -263,73 +286,61 @@ function getVoiceForLanguage(language) {
     voice.lang.toLowerCase().startsWith(prefix)
   );
 
-  // Prefer a female-sounding voice when the device provides one.
-  const female = matching.find(voice =>
-    /female|woman|zira|samantha|heera|kalpana|priya|neerja/i.test(voice.name)
+  const male = matching.find(voice =>
+    /\b(male|man|david|mark|guy|daniel|james|alex|ravi|hemant|rahul|mohan)\b/i.test(voice.name)
   );
 
-  return female || matching[0] || null;
-}
+  if (male) return male;
 
-function splitSpeechText(text) {
-  const parts = String(text || "").match(
-    /[\u0900-\u097F]+|[\u0600-\u06FF]+|[A-Za-z0-9]+(?:['’][A-Za-z]+)?|[^\u0900-\u097F\u0600-\u06FFA-Za-z0-9]+/g
-  ) || [];
-
-  return parts.map(part => {
-    if (/[\u0900-\u097F]/.test(part)) {
-      return { text:part, lang:"hi-IN" };
-    }
-
-    if (/[\u0600-\u06FF]/.test(part)) {
-      return { text:part, lang:"ur-PK" };
-    }
-
-    return { text:part, lang:"en-IN" };
-  });
+  const defaultVoice = matching.find(voice => voice.default);
+  return defaultVoice || matching[0] || null;
 }
 
 function speakText(text, button) {
   const synth = window.speechSynthesis;
-  const parts = splitSpeechText(text);
+  const cleanText = cleanSpeechText(text);
 
-  if (!parts.length) return;
-
-  let index = 0;
-
-  function speakNext() {
-    if (index >= parts.length) {
-      button.classList.remove("speaking");
-      button.innerHTML = "▶ <span>Listen</span>";
-      return;
-    }
-
-    const part = parts[index++];
-    const utterance = new SpeechSynthesisUtterance(part.text);
-
-    utterance.lang = part.lang;
-    utterance.rate = 0.94;
-    utterance.pitch = 1;
-
-    const voice = getVoiceForLanguage(part.lang);
-    if (voice) utterance.voice = voice;
-
-    utterance.onstart = () => {
-      button.classList.add("speaking");
-      button.innerHTML = "■ <span>Stop</span>";
-    };
-
-    utterance.onend = speakNext;
-
-    utterance.onerror = event => {
-      if (event.error === "interrupted" || event.error === "canceled") return;
-      speakNext();
-    };
-
-    synth.speak(utterance);
+  if (!cleanText) {
+    setVoiceStatus("Is reply mein sunne ke liye text nahi hai.");
+    return;
   }
 
-  speakNext();
+  synth.cancel();
+
+  const utterance = new SpeechSynthesisUtterance(cleanText);
+
+  // Choose language based on the actual writing system.
+  utterance.lang = /[\u0900-\u097F]/.test(cleanText)
+    ? "hi-IN"
+    : /[\u0600-\u06FF]/.test(cleanText)
+      ? "ur-PK"
+      : "en-IN";
+
+  const voice = getVoiceForLanguage(utterance.lang);
+
+  if (voice) {
+    utterance.voice = voice;
+  }
+
+  utterance.rate = 0.94;
+  utterance.pitch = 0.85;
+
+  utterance.onstart = () => {
+    button.classList.add("speaking");
+    button.innerHTML = "■ <span>Stop</span>";
+  };
+
+  utterance.onend = () => {
+    button.classList.remove("speaking");
+    button.innerHTML = "▶ <span>Listen</span>";
+  };
+
+  utterance.onerror = () => {
+    button.classList.remove("speaking");
+    button.innerHTML = "▶ <span>Listen</span>";
+  };
+
+  synth.speak(utterance);
 }
 
 function addSpeakButton(content, container) {
@@ -533,9 +544,7 @@ async function initializeUser(user) {
         messages:[]
       }));
 
-      // PERFORMANCE FIX:
-      // All chat messages load in one database request,
-      // instead of one request for every individual chat.
+      // Load all chat messages in one database request.
       if (loadedChats.length) {
         const ids = loadedChats.map(chat => chat.id);
 
@@ -880,7 +889,6 @@ async function deleteChat(id) {
   const oldChats = chats.slice();
   const wasCurrent = currentId === id;
 
-  // Remove from the interface immediately.
   chats = chats.filter(item => item.id !== id);
 
   if (wasCurrent) {
@@ -905,7 +913,6 @@ async function deleteChat(id) {
     if (chatResult.error) throw chatResult.error;
 
   } catch (error) {
-    // Restore the chat if database deletion failed.
     chats = oldChats;
 
     if (wasCurrent) {
@@ -1110,8 +1117,6 @@ async function sendMessage(text) {
     clearImage();
     welcome.style.display = "none";
 
-    // Save user message, but don't block the AI request
-    // if database saving fails.
     let userSaveError = null;
 
     try {
@@ -1199,8 +1204,6 @@ async function sendMessage(text) {
 
     addMessage("assistant", data.reply);
 
-    // A successful AI reply should remain visible even if
-    // saving that reply to the database fails.
     try {
       await saveMessage(chat.id, "assistant", data.reply);
     } catch (error) {
