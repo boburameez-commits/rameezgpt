@@ -1,23 +1,21 @@
 
 // ==========================================
-// RAMEEZGPT - COMPLETE APP.JS
-// PREMIUM CHAT + ACCOUNT + VOICE CHAT
-// Existing features preserved
+// RAMEEZGPT — PREMIUM CHAT + VOICE
 // ==========================================
 
-// SUPABASE CONNECTION
 const SUPABASE_URL = "https://jfvycghnegjlxwpuplji.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_uxyv2qSy9E_11OgE4Jh1dQ_5MNqpZsy";
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const $ = id => document.getElementById(id);
 
-// MAIN ELEMENTS
 const promptBox = $("prompt");
 const messagesEl = $("messages");
 const welcome = $("welcome");
 const historyEl = $("history");
 const composer = $("chatForm");
+const composerBottom = composer.querySelector(".composer-bottom");
+const sendButton = $("sendBtn");
 
 let chats = [];
 let gallery = [];
@@ -29,115 +27,98 @@ let currentPanel = "chat";
 let authMode = "signin";
 let initializedUserId = null;
 let profileMenu = null;
-
-// VOICE STATE
 let recognition = null;
 let isListening = false;
-let speechBaseText = "";
 let finalTranscript = "";
+let voiceStatusError = false;
+let ignoreVoiceEnd = false;
+let lastVoiceTranscript = "";
+
+const panel = document.createElement("div");
+panel.id = "contentPanel";
+panel.style.display = "none";
+
+const chatArea = document.querySelector(".chat-area");
+chatArea.append(panel);
 
 // ==========================================
-// PREMIUM MENU + VOICE STYLES
+// SMALL HELPERS
 // ==========================================
 
-const extraStyles = document.createElement("style");
-extraStyles.textContent = `
-.history-row{display:flex;align-items:center;gap:4px;width:100%;position:relative;margin:2px 0}
-.history-row .history-item{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-.chat-more{flex:0 0 34px;width:34px;height:34px;border:0;border-radius:8px;background:transparent;color:#9aabb8;font-size:21px;cursor:pointer;opacity:.65}
-.history-row:hover .chat-more,.chat-more:focus{opacity:1;background:#1b2934;color:#fff}
-.chat-more:hover{background:#263744}
-.chat-context-menu{position:absolute;z-index:10000;right:5px;top:35px;width:155px;padding:6px;border:1px solid #263744;border-radius:12px;background:#111c25;box-shadow:0 12px 35px #0009}
-.chat-context-menu button,.profile-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 11px;border:0;border-radius:8px;background:transparent;color:#eaf1f6;text-align:left;font-size:13px;cursor:pointer}
-.chat-context-menu button:hover,.profile-menu button:hover{background:#22313d}
-.chat-context-menu .delete-chat{color:#ff8585}
-.profile-menu{position:fixed;z-index:10001;left:12px;bottom:82px;width:245px;padding:9px;border:1px solid #263744;border-radius:15px;background:#111c25;box-shadow:0 14px 40px #000a}
-.profile-menu-user{padding:10px 11px 12px;border-bottom:1px solid #263744;margin-bottom:6px;overflow:hidden}
-.profile-menu-user strong{display:block;color:#f3f8fb;font-size:13px;overflow:hidden;text-overflow:ellipsis}
-.profile-menu-user span{display:block;color:#8b9aa8;font-size:11px;margin-top:4px;overflow:hidden;text-overflow:ellipsis}
-.profile-menu .menu-logout{color:#ff9292}
-.profile-menu-divider{height:1px;background:#263744;margin:5px 2px}
-.voice-mic-btn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 39px;width:39px;height:39px;border:1px solid var(--line);border-radius:11px;background:var(--panel2);color:var(--text);font-size:17px;cursor:pointer;transition:.2s}
-.voice-mic-btn:hover{border-color:var(--green);color:var(--green)}
-.voice-mic-btn.recording{border-color:#ff6464;background:rgba(255,80,80,.13);color:#ff7777;animation:voicePulse 1.2s infinite}
-@keyframes voicePulse{0%,100%{box-shadow:0 0 0 0 rgba(255,90,90,.25)}50%{box-shadow:0 0 0 7px rgba(255,90,90,0)}}
-.voice-status{font-size:10px;line-height:1.3;color:var(--green);max-width:160px}
-.voice-status.error{color:var(--danger)}
-.voice-speak-btn{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:0 10px;margin-top:12px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--muted);font-size:11px;font-weight:700;cursor:pointer;transition:.2s}
-.voice-speak-btn:hover{border-color:var(--green);color:var(--green)}
-@media(max-width:760px){.profile-menu{left:12px;bottom:82px}.voice-mic-btn{flex-basis:36px;width:36px;height:36px}.voice-status{max-width:105px;font-size:9px}}
-`;
-document.head.append(extraStyles);
+function resetPromptHeight() {
+  promptBox.style.height = "auto";
+  promptBox.style.height = Math.min(promptBox.scrollHeight, 160) + "px";
+}
 
-// ==========================================
-// MARKDOWN MESSAGE FORMATTING
-// ==========================================
+function resetVoiceState() {
+  finalTranscript = "";
+  lastVoiceTranscript = "";
+  ignoreVoiceEnd = false;
+  promptBox.value = "";
+  resetPromptHeight();
+  setVoiceStatus("");
+}
 
 function formatMessage(element, content) {
-  const safeContent = String(content ?? "");
+  const safe = String(content ?? "");
   if (window.marked && window.DOMPurify) {
-    const html = window.marked.parse(safeContent, { breaks:true, gfm:true });
-    element.innerHTML = window.DOMPurify.sanitize(html, {
-      USE_PROFILES:{ html:true }
-    });
+    element.innerHTML = window.DOMPurify.sanitize(
+      window.marked.parse(safe, { breaks:true, gfm:true }),
+      { USE_PROFILES:{ html:true } }
+    );
   } else {
-    element.textContent = safeContent;
+    element.textContent = safe;
   }
 }
 
 // ==========================================
-// VOICE CHAT — SPEECH TO TEXT
+// VOICE INPUT
 // ==========================================
 
 const voiceStatus = document.createElement("span");
 voiceStatus.className = "voice-status";
 voiceStatus.setAttribute("aria-live", "polite");
-voiceStatus.textContent = "";
-
-const composerBottom = composer.querySelector(".composer-bottom");
-const sendButton = $("sendBtn");
-
-if (composerBottom) {
-  const hint = composerBottom.querySelector(".hint");
-  if (hint) hint.insertAdjacentElement("afterend", voiceStatus);
-  else composerBottom.prepend(voiceStatus);
-}
 
 const micButton = document.createElement("button");
 micButton.type = "button";
 micButton.className = "voice-mic-btn";
-micButton.textContent = "🎙";
-micButton.title = "Speak to RameezGPT";
+micButton.title = "Start voice input";
 micButton.setAttribute("aria-label", "Start voice input");
+micButton.innerHTML = `
+<svg viewBox="0 0 24 24" width="20" height="20" fill="none"
+stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
+stroke-linejoin="round" aria-hidden="true">
+<rect x="9" y="2" width="6" height="12" rx="3"/>
+<path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>
+</svg>`;
 
-if (composerBottom && sendButton) {
+if (composerBottom) {
+  const hint = composerBottom.querySelector(".hint");
+  if (hint) hint.insertAdjacentElement("afterend", voiceStatus);
   composerBottom.insertBefore(micButton, sendButton);
 }
 
 function setVoiceStatus(message, error = false) {
   voiceStatus.textContent = message;
   voiceStatus.classList.toggle("error", error);
+  voiceStatusError = error;
 }
 
 function setMicState(active) {
   isListening = active;
   micButton.classList.toggle("recording", active);
-  micButton.textContent = active ? "■" : "🎙";
-  micButton.title = active ? "Stop recording" : "Speak to RameezGPT";
-  micButton.setAttribute(
-    "aria-label",
-    active ? "Stop voice recording" : "Start voice input"
-  );
+  micButton.innerHTML = active
+    ? `<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="3"/></svg>`
+    : `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>`;
+  micButton.title = active ? "Stop recording" : "Start voice input";
+  micButton.setAttribute("aria-label", active ? "Stop recording" : "Start voice input");
 }
 
 function updateVoiceText(interim = "") {
   const spoken = (finalTranscript + interim).trim();
-  promptBox.value = [speechBaseText.trim(), spoken]
-    .filter(Boolean)
-    .join(" ");
-  promptBox.dispatchEvent(new Event("input", { bubbles:true }));
-  promptBox.style.height = "auto";
-  promptBox.style.height = Math.min(promptBox.scrollHeight, 160) + "px";
+  promptBox.value = spoken;
+  lastVoiceTranscript = spoken;
+  resetPromptHeight();
 }
 
 function stopVoiceInput() {
@@ -154,6 +135,7 @@ if (SpeechRecognition) {
   recognition.lang = "hi-IN";
   recognition.continuous = true;
   recognition.interimResults = true;
+  recognition.maxAlternatives = 1;
 
   recognition.onstart = () => {
     setMicState(true);
@@ -161,11 +143,12 @@ if (SpeechRecognition) {
   };
 
   recognition.onresult = event => {
+    if (ignoreVoiceEnd) return;
+
     let interim = "";
 
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const transcript = event.results[i][0].transcript;
-
       if (event.results[i].isFinal) {
         finalTranscript += transcript + " ";
       } else {
@@ -181,7 +164,7 @@ if (SpeechRecognition) {
       "not-allowed":"Microphone permission allow karo.",
       "audio-capture":"Microphone nahi mil raha.",
       "no-speech":"Awaaz sunai nahi di. Dobara try karo.",
-      "network":"Voice recognition ke liye internet check karo."
+      "network":"Internet connection check karo."
     };
 
     setVoiceStatus(
@@ -193,14 +176,17 @@ if (SpeechRecognition) {
   recognition.onend = () => {
     setMicState(false);
 
-    if (finalTranscript.trim()) {
-      updateVoiceText();
-      setVoiceStatus("Voice text added. Ab Send dabao.");
-    } else if (!voiceStatus.classList.contains("error")) {
-      setVoiceStatus("");
+    if (ignoreVoiceEnd) {
+      ignoreVoiceEnd = false;
+      return;
     }
 
-    finalTranscript = "";
+    if (finalTranscript.trim()) {
+      updateVoiceText();
+      setVoiceStatus("Voice text ready. Send dabao.");
+    } else if (!voiceStatusError) {
+      setVoiceStatus("");
+    }
   };
 
   micButton.addEventListener("click", () => {
@@ -209,27 +195,27 @@ if (SpeechRecognition) {
       return;
     }
 
-    speechBaseText = promptBox.value;
+    // IMPORTANT: Every new recording starts with an empty input.
     finalTranscript = "";
+    lastVoiceTranscript = "";
+    promptBox.value = "";
+    resetPromptHeight();
     setVoiceStatus("");
 
     try {
       recognition.start();
     } catch (error) {
-      setVoiceStatus("Mic dobara start karne se pehle ruk jao.", true);
+      setVoiceStatus("Mic dobara start karne se pehle ek second ruk jao.", true);
     }
   });
 } else {
   micButton.addEventListener("click", () => {
-    setVoiceStatus(
-      "Voice input supported nahi hai. Chrome browser try karo.",
-      true
-    );
+    setVoiceStatus("Voice input supported nahi hai. Android Chrome try karo.", true);
   });
 }
 
 // ==========================================
-// VOICE CHAT — AI RESPONSE PLAYBACK
+// VOICE PLAYBACK
 // ==========================================
 
 function stopSpeaking() {
@@ -238,18 +224,18 @@ function stopSpeaking() {
   }
 
   document.querySelectorAll(".voice-speak-btn").forEach(button => {
-    button.textContent = "🔊 Listen";
     button.classList.remove("speaking");
+    button.innerHTML = "▶ <span>Listen</span>";
   });
 }
 
-function addSpeakButton(content, messageText) {
+function addSpeakButton(content, container) {
   if (!("speechSynthesis" in window)) return;
 
   const button = document.createElement("button");
   button.type = "button";
   button.className = "voice-speak-btn";
-  button.textContent = "🔊 Listen";
+  button.innerHTML = "▶ <span>Listen</span>";
   button.title = "Listen to AI response";
 
   button.onclick = () => {
@@ -260,33 +246,30 @@ function addSpeakButton(content, messageText) {
 
     stopSpeaking();
 
-    const text = String(content || "").trim();
-    if (!text) return;
-
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new SpeechSynthesisUtterance(String(content || ""));
     utterance.lang = "hi-IN";
     utterance.rate = 1;
     utterance.pitch = 1;
 
     utterance.onstart = () => {
-      button.textContent = "⏹ Stop";
       button.classList.add("speaking");
+      button.innerHTML = "■ <span>Stop</span>";
     };
 
     utterance.onend = () => {
-      button.textContent = "🔊 Listen";
       button.classList.remove("speaking");
+      button.innerHTML = "▶ <span>Listen</span>";
     };
 
     utterance.onerror = () => {
-      button.textContent = "🔊 Listen";
       button.classList.remove("speaking");
+      button.innerHTML = "▶ <span>Listen</span>";
     };
 
     window.speechSynthesis.speak(utterance);
   };
 
-  messageText.append(button);
+  container.append(button);
 }
 
 // ==========================================
@@ -308,8 +291,8 @@ function setAuthMode(mode) {
   authMode = mode;
   $("authForm").reset();
   $("authMessage").textContent = "";
-  const signup = mode === "signup";
 
+  const signup = mode === "signup";
   $("authSubtitle").textContent = signup
     ? "Create your personal AI account"
     : "Sign in to your personal AI assistant";
@@ -324,9 +307,9 @@ $("authModeToggle").onclick = () => {
   setAuthMode(authMode === "signin" ? "signup" : "signin");
 };
 
-// EMAIL SIGN UP AND LOGIN
 $("authForm").addEventListener("submit", async event => {
   event.preventDefault();
+
   const email = $("authEmail").value.trim();
   const password = $("authPassword").value;
   const button = $("authSubmit");
@@ -342,13 +325,14 @@ $("authForm").addEventListener("submit", async event => {
         password,
         options:{ emailRedirectTo:window.location.origin }
       });
+
       if (error) throw error;
 
       if (data.session) {
         await initializeUser(data.session.user);
       } else {
         $("authMessage").textContent =
-          "Account created! Check your email and verify your account. Then sign in.";
+          "Account created! Email verify karke sign in karo.";
       }
     } else {
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
@@ -363,7 +347,6 @@ $("authForm").addEventListener("submit", async event => {
   }
 });
 
-// GOOGLE LOGIN
 $("googleLoginBtn").addEventListener("click", async () => {
   const button = $("googleLoginBtn");
   button.disabled = true;
@@ -379,36 +362,31 @@ $("googleLoginBtn").addEventListener("click", async () => {
   } catch (error) {
     $("authMessage").textContent = "Google login error: " + error.message;
     button.disabled = false;
-    button.textContent = "Continue with Google";
+    button.innerHTML = "<span>G</span> Continue with Google";
   }
 });
 
 // ==========================================
-// APPEARANCE THEME
+// THEME
 // ==========================================
 
 function applyTheme(theme, save = true) {
-  const selectedTheme = theme === "light" ? "light" : "dark";
-  const isLight = selectedTheme === "light";
-
-  document.documentElement.classList.toggle("light-theme", isLight);
-  document.body.classList.toggle("light-theme", isLight);
+  const light = theme === "light";
+  document.documentElement.classList.toggle("light-theme", light);
+  document.body.classList.toggle("light-theme", light);
 
   if (save && currentUser) {
-    localStorage.setItem(`rameez-theme-${currentUser.id}`, selectedTheme);
+    localStorage.setItem(`rameez-theme-${currentUser.id}`, light ? "light" : "dark");
   }
-
-  return selectedTheme;
 }
 
 function applySavedTheme() {
   if (!currentUser) return;
-  const savedTheme = localStorage.getItem(`rameez-theme-${currentUser.id}`) || "dark";
-  applyTheme(savedTheme, false);
+  applyTheme(localStorage.getItem(`rameez-theme-${currentUser.id}`) || "dark", false);
 }
 
 // ==========================================
-// USER ACCOUNT AND CHAT DATABASE
+// USER + CHAT DATABASE
 // ==========================================
 
 async function initializeUser(user) {
@@ -419,9 +397,7 @@ async function initializeUser(user) {
   showApp();
 
   $("profileName").textContent =
-    user.user_metadata?.full_name ||
-    user.email?.split("@")[0] ||
-    "User";
+    user.user_metadata?.full_name || user.email?.split("@")[0] || "User";
   $("profileEmail").textContent = user.email || "";
 
   if (initializedUserId === user.id) return;
@@ -430,8 +406,7 @@ async function initializeUser(user) {
   gallery = JSON.parse(localStorage.getItem(`rameez-gallery-${user.id}`) || "[]");
 
   try {
-    const { data, error } = await sb
-      .from("chats")
+    const { data, error } = await sb.from("chats")
       .select("id,title,created_at")
       .eq("user_id", user.id)
       .order("created_at", { ascending:true });
@@ -445,8 +420,7 @@ async function initializeUser(user) {
     }));
 
     for (const chat of chats) {
-      const result = await sb
-        .from("messages")
+      const result = await sb.from("messages")
         .select("id,role,content,created_at")
         .eq("chat_id", chat.id)
         .order("created_at", { ascending:true });
@@ -456,7 +430,6 @@ async function initializeUser(user) {
     }
 
     renderHistory();
-
     if (chats.length) loadChat(chats[chats.length - 1].id);
     else newChat();
   } catch (error) {
@@ -467,12 +440,15 @@ async function initializeUser(user) {
 sb.auth.onAuthStateChange((event, session) => {
   if (event === "SIGNED_OUT") {
     stopSpeaking();
+    ignoreVoiceEnd = true;
     stopVoiceInput();
+
     currentUser = null;
     initializedUserId = null;
     chats = [];
     gallery = [];
     currentId = null;
+
     closeProfileMenu();
     applyTheme("dark", false);
     showAuth("You have signed out.");
@@ -507,11 +483,9 @@ fileInput.accept = "image/jpeg,image/png,image/webp";
 fileInput.hidden = true;
 
 const preview = document.createElement("div");
-preview.style.cssText = "display:none;padding:8px;font-size:13px;color:#cbd5df;";
+preview.style.cssText = "display:none;padding:8px;font-size:13px;color:var(--text);";
 
-if (composerBottom) {
-  composerBottom.insertBefore(attachBtn, composerBottom.querySelector("#sendBtn"));
-}
+composerBottom.insertBefore(attachBtn, sendButton);
 composer.append(fileInput);
 composer.insertBefore(preview, composerBottom);
 
@@ -526,6 +500,7 @@ fileInput.onchange = () => {
     clearImage();
     return;
   }
+
   if (file.size > 7 * 1024 * 1024) {
     alert("Photo must be smaller than 7 MB.");
     clearImage();
@@ -552,6 +527,7 @@ fileInput.onchange = () => {
     preview.append(label, remove);
     preview.style.display = "block";
   };
+
   reader.readAsDataURL(file);
 };
 
@@ -573,6 +549,7 @@ function saveGalleryImage(imageData, name) {
   img.onload = () => {
     const canvas = document.createElement("canvas");
     const scale = Math.min(1, 500 / Math.max(img.width, img.height));
+
     canvas.width = Math.round(img.width * scale);
     canvas.height = Math.round(img.height * scale);
     canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -583,6 +560,7 @@ function saveGalleryImage(imageData, name) {
       image:canvas.toDataURL("image/jpeg", 0.55),
       date:new Date().toLocaleDateString()
     });
+
     gallery = gallery.slice(0, 12);
 
     try {
@@ -595,11 +573,12 @@ function saveGalleryImage(imageData, name) {
       renderPanel(currentPanel);
     }
   };
+
   img.src = imageData;
 }
 
 // ==========================================
-// CHAT HISTORY + THREE DOT MENU
+// CHAT HISTORY
 // ==========================================
 
 function currentChat() {
@@ -620,7 +599,7 @@ function renderHistory(filter = "") {
   if (!filtered.length) {
     const empty = document.createElement("p");
     empty.textContent = filter ? "No matching chats" : "No chats yet";
-    empty.style.cssText = "font-size:12px;color:#718493;padding:8px;";
+    empty.style.cssText = "font-size:12px;color:var(--muted);padding:8px;";
     historyEl.append(empty);
     return;
   }
@@ -641,7 +620,6 @@ function renderHistory(filter = "") {
     more.className = "chat-more";
     more.textContent = "⋯";
     more.title = "Chat options";
-    more.setAttribute("aria-label", "Chat options");
 
     more.onclick = event => {
       event.stopPropagation();
@@ -654,9 +632,8 @@ function renderHistory(filter = "") {
 
       const rename = document.createElement("button");
       rename.type = "button";
-      rename.textContent = "✎  Rename";
-      rename.onclick = event => {
-        event.stopPropagation();
+      rename.textContent = "✎ Rename";
+      rename.onclick = () => {
         closeChatMenus();
         renameChat(chat.id);
       };
@@ -664,9 +641,8 @@ function renderHistory(filter = "") {
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "delete-chat";
-      remove.textContent = "⌫  Delete";
-      remove.onclick = event => {
-        event.stopPropagation();
+      remove.textContent = "⌫ Delete";
+      remove.onclick = () => {
         closeChatMenus();
         deleteChat(chat.id);
       };
@@ -698,6 +674,7 @@ async function renameChat(id) {
       .update({ title:cleanTitle })
       .eq("id", id)
       .eq("user_id", currentUser.id);
+
     if (error) throw error;
 
     chat.title = cleanTitle;
@@ -711,10 +688,7 @@ async function deleteChat(id) {
   const chat = chats.find(item => item.id === id);
   if (!chat) return;
 
-  const confirmed = confirm(
-    `Delete "${chat.title || "this chat"}"?\n\nThis will permanently delete its messages too.`
-  );
-  if (!confirmed) return;
+  if (!confirm(`Delete "${chat.title || "this chat"}"?\n\nMessages will also be deleted.`)) return;
 
   try {
     const messagesResult = await sb.from("messages").delete().eq("chat_id", id);
@@ -731,10 +705,10 @@ async function deleteChat(id) {
       if (chats.length) loadChat(chats[chats.length - 1].id);
       else newChat();
     }
+
     renderHistory($("chatSearch").value);
   } catch (error) {
-    alert("Could not delete chat: " + error.message +
-      "\n\nCheck your Supabase delete permissions.");
+    alert("Could not delete chat: " + error.message);
   }
 }
 
@@ -757,8 +731,7 @@ function addMessage(role, content, extraClass = "", imageUrl = null) {
     const img = document.createElement("img");
     img.src = imageUrl;
     img.alt = "Uploaded photo";
-    img.style.cssText =
-      "display:block;max-width:220px;max-height:220px;object-fit:contain;border-radius:12px;margin-bottom:8px;";
+    img.style.cssText = "display:block;max-width:220px;max-height:220px;object-fit:contain;border-radius:12px;margin-bottom:8px;";
     text.append(img);
   }
 
@@ -777,14 +750,17 @@ function addMessage(role, content, extraClass = "", imageUrl = null) {
   row.append(avatar, text);
   messagesEl.append(row);
   messagesEl.scrollTop = messagesEl.scrollHeight;
+
   return row;
 }
 
 function renderMessages() {
   const chat = currentChat();
   messagesEl.innerHTML = "";
+
   const hasMessages = chat && chat.messages.length;
   welcome.style.display = hasMessages ? "none" : "block";
+
   if (!hasMessages) return;
   chat.messages.forEach(message => addMessage(message.role, message.content));
 }
@@ -806,7 +782,7 @@ function newChat() {
   composer.style.display = "block";
   messagesEl.innerHTML = "";
   welcome.style.display = "block";
-  promptBox.value = "";
+  resetVoiceState();
   clearImage();
   renderHistory();
   closeSidebar();
@@ -823,7 +799,7 @@ function loadChat(id) {
 }
 
 // ==========================================
-// SAVE CHAT AND MESSAGES
+// SAVE CHAT
 // ==========================================
 
 async function ensureChat(firstText) {
@@ -841,46 +817,60 @@ async function ensureChat(firstText) {
     chats.push({ id:data.id, title:data.title, messages:[] });
     currentId = data.id;
   }
+
   return currentChat();
 }
 
 async function saveMessage(chatId, role, content) {
   const { error } = await sb.from("messages")
     .insert({ chat_id:chatId, role, content });
+
   if (error) throw error;
 }
 
 // ==========================================
-// SEND MESSAGE TO AI
+// SEND MESSAGE
 // ==========================================
 
 async function sendMessage(text) {
-  const clean = text.trim();
+  const clean = String(text || "").trim();
+
   if ((!clean && !selectedImage) || busy || !currentUser) return;
 
-  stopVoiceInput();
+  // Prevent recognition from restoring text after sending.
+  if (isListening) {
+    ignoreVoiceEnd = true;
+    stopVoiceInput();
+  }
 
   const imageToSend = selectedImage;
   const messageText = clean || "Please describe this photo.";
 
   busy = true;
-  $("sendBtn").disabled = true;
+  sendButton.disabled = true;
+
   let typing = null;
 
   try {
     const chat = await ensureChat(messageText);
 
-    if (imageToSend) saveGalleryImage(imageToSend.dataUrl, imageToSend.name);
+    if (imageToSend) {
+      saveGalleryImage(imageToSend.dataUrl, imageToSend.name);
+    }
 
     chat.messages.push({ role:"user", content:messageText });
     addMessage("user", messageText, "", imageToSend ? imageToSend.dataUrl : null);
 
     promptBox.value = "";
-    promptBox.style.height = "auto";
+    resetPromptHeight();
+    finalTranscript = "";
+    lastVoiceTranscript = "";
+    setVoiceStatus("");
     clearImage();
     welcome.style.display = "none";
 
     await saveMessage(chat.id, "user", messageText);
+
     typing = addMessage("assistant", "Thinking…", "typing");
     renderHistory();
 
@@ -913,12 +903,13 @@ async function sendMessage(text) {
     chat.messages.push({ role:"assistant", content:data.reply });
     addMessage("assistant", data.reply);
     await saveMessage(chat.id, "assistant", data.reply);
+
   } catch (error) {
     if (typing) typing.remove();
     addMessage("assistant", "Error: " + error.message);
   } finally {
     busy = false;
-    $("sendBtn").disabled = false;
+    sendButton.disabled = false;
     renderHistory();
   }
 }
@@ -926,14 +917,6 @@ async function sendMessage(text) {
 // ==========================================
 // CONTENT PANELS
 // ==========================================
-
-const panel = document.createElement("div");
-panel.id = "contentPanel";
-panel.style.cssText = "display:none;width:100%;padding:20px 0;";
-
-const chatArea = document.querySelector(".chat-area") ||
-  document.querySelector("main");
-if (chatArea) chatArea.append(panel);
 
 function renderPanel(type) {
   currentPanel = type;
@@ -952,51 +935,45 @@ function renderPanel(type) {
 
   const heading = document.createElement("h2");
   heading.textContent = type === "images" ? "Your Images" : "Your Library";
-  heading.style.cssText =
-    "font-size:26px;font-weight:800;margin:0 0 8px;color:var(--text)";
+  heading.style.cssText = "font-size:26px;font-weight:800;margin:0 0 8px;color:var(--text)";
 
   const description = document.createElement("p");
   description.textContent = "Your saved photo collection.";
-  description.style.cssText =
-    "font-size:13px;color:var(--muted);margin:0 0 24px;";
+  description.style.cssText = "font-size:13px;color:var(--muted);margin:0 0 24px";
 
   const grid = document.createElement("div");
-  grid.style.cssText =
-    "display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px;";
+  grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px";
 
   if (!gallery.length) {
     const empty = document.createElement("p");
     empty.textContent = "No photos yet. Upload a photo in a chat.";
-    empty.style.cssText = "color:var(--muted);padding:25px;grid-column:1/-1;";
+    empty.style.cssText = "color:var(--muted);padding:25px;grid-column:1/-1";
     grid.append(empty);
   }
 
   gallery.forEach(item => {
     const card = document.createElement("div");
-    card.style.cssText =
-      "background:var(--panel);border:1px solid var(--line);border-radius:13px;overflow:hidden;";
+    card.style.cssText = "background:var(--panel);border:1px solid var(--line);border-radius:13px;overflow:hidden";
 
     const img = document.createElement("img");
     img.src = item.image;
     img.alt = item.name;
-    img.style.cssText =
-      "width:100%;height:130px;object-fit:cover;display:block;";
+    img.style.cssText = "width:100%;height:130px;object-fit:cover;display:block";
 
     const details = document.createElement("div");
-    details.style.cssText = "padding:10px;font-size:11px;color:var(--text);";
+    details.style.cssText = "padding:10px;font-size:11px;color:var(--text)";
 
     const name = document.createElement("div");
     name.textContent = item.name;
 
     const date = document.createElement("div");
     date.textContent = item.date;
-    date.style.cssText = "color:var(--muted);margin-top:5px;";
+    date.style.cssText = "color:var(--muted);margin-top:5px";
 
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "Remove";
-    remove.style.cssText =
-      "margin-top:9px;border:0;background:transparent;color:#ff9292;cursor:pointer;";
+    remove.style.cssText = "margin-top:9px;border:0;background:transparent;color:#ff9292;cursor:pointer";
 
     remove.onclick = () => {
       gallery = gallery.filter(photo => photo.id !== item.id);
@@ -1013,7 +990,7 @@ function renderPanel(type) {
 }
 
 // ==========================================
-// APPEARANCE SETTINGS PAGE
+// SETTINGS
 // ==========================================
 
 function renderSettings() {
@@ -1091,7 +1068,7 @@ function renderSettings() {
 }
 
 // ==========================================
-// PROFILE DROPDOWN MENU
+// PROFILE MENU
 // ==========================================
 
 function closeProfileMenu() {
@@ -1105,7 +1082,7 @@ function addProfileMenuItem(menu, label, icon, action, extraClass = "") {
   const button = document.createElement("button");
   button.type = "button";
   button.className = extraClass;
-  button.textContent = `${icon}  ${label}`;
+  button.textContent = `${icon} ${label}`;
   button.onclick = () => {
     closeProfileMenu();
     action();
@@ -1118,6 +1095,7 @@ function openProfileMenu() {
     closeProfileMenu();
     return;
   }
+
   if (!currentUser) return;
 
   profileMenu = document.createElement("div");
@@ -1148,7 +1126,7 @@ function openProfileMenu() {
 
   addProfileMenuItem(profileMenu, "Help", "❔", () => {
     alert(
-      "RameezGPT Help\n\n• Type a message to chat with AI.\n• Use the microphone to speak your message.\n• Press Listen below an AI response to hear it.\n• Use the attachment icon to upload a photo.\n• Use the three dots beside a chat to rename or delete it.\n• Your chats are saved to your account.\n• Change Dark or Light Mode in Settings."
+      "RameezGPT Help\n\n• Type a message to chat with AI.\n• Tap the microphone to speak.\n• Tap Listen below an AI response to hear it.\n• Attach photos using the photo icon.\n• Rename or delete chats using the three dots.\n• Your chats are saved to your account."
     );
   });
 
@@ -1162,13 +1140,17 @@ function openProfileMenu() {
 
 async function logoutUser() {
   stopSpeaking();
-  stopVoiceInput();
+
+  if (isListening) {
+    ignoreVoiceEnd = true;
+    stopVoiceInput();
+  }
+
   const { error } = await sb.auth.signOut();
   if (error) alert("Could not sign out: " + error.message);
 }
 
-// Make existing profile row clickable
-const profileRow = document.querySelector(".sidebar-bottom > div");
+const profileRow = document.querySelector(".sidebar-bottom > .profile-row");
 
 if (profileRow) {
   profileRow.style.cursor = "pointer";
@@ -1184,7 +1166,6 @@ if (profileRow) {
   });
 }
 
-// Close menus on outside click or Escape
 document.addEventListener("click", event => {
   if (
     profileMenu &&
@@ -1203,12 +1184,15 @@ document.addEventListener("keydown", event => {
     closeProfileMenu();
     closeChatMenus();
     stopSpeaking();
-    stopVoiceInput();
+
+    if (isListening) stopVoiceInput();
+
+    if ($("sidebar").classList.contains("open")) closeSidebar();
   }
 });
 
 // ==========================================
-// NAVIGATION AND SIDEBAR
+// NAVIGATION
 // ==========================================
 
 function closeSidebar() {
@@ -1252,15 +1236,20 @@ $("scrim").onclick = closeSidebar;
 
 composer.addEventListener("submit", event => {
   event.preventDefault();
-  stopVoiceInput();
+
+  const textToSend = promptBox.value;
+
+  if (isListening) {
+    ignoreVoiceEnd = true;
+    stopVoiceInput();
+  }
+
   if (currentPanel !== "chat") showChat();
-  sendMessage(promptBox.value);
+
+  sendMessage(textToSend);
 });
 
-promptBox.addEventListener("input", () => {
-  promptBox.style.height = "auto";
-  promptBox.style.height = Math.min(promptBox.scrollHeight, 160) + "px";
-});
+promptBox.addEventListener("input", resetPromptHeight);
 
 promptBox.addEventListener("keydown", event => {
   if (event.key === "Enter" && !event.shiftKey) {
@@ -1275,14 +1264,10 @@ document.querySelectorAll(".suggestion").forEach(button => {
   });
 });
 
-// ==========================================
-// LOGOUT BUTTON
-// ==========================================
-
 $("logoutBtn").onclick = logoutUser;
 
 // ==========================================
-// RESTORE LOGIN SESSION
+// RESTORE SESSION
 // ==========================================
 
 async function startApp() {
