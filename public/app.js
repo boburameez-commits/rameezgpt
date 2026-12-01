@@ -1,8 +1,8 @@
 
 // ==========================================
-// RAMEEZGPT — PREMIUM CHAT + VOICE
-// PERFORMANCE + LOGIN + CHAT FIX
-// MALE VOICE + CLEAN SPEECH + ROMAN INPUT
+// RAMEEZGPT — PREMIUM CHAT + IMAGE AI
+// LOGIN + CHAT + VOICE + IMAGE GENERATION
+// IMAGE EDITING + FOLLOW-UP + GALLERY
 // ==========================================
 
 const SUPABASE_URL = "https://jfvycghnegjlxwpuplji.supabase.co";
@@ -36,6 +36,10 @@ let finalTranscript = "";
 let voiceStatusError = false;
 let ignoreVoiceEnd = false;
 let lastVoiceTranscript = "";
+
+// Image context is kept in memory for each chat.
+// Images themselves are not stored as huge base64 messages in Supabase.
+const imageContextByChat = new Map();
 
 const panel = document.createElement("div");
 panel.id = "contentPanel";
@@ -84,6 +88,70 @@ function safeGalleryLoad(userId) {
   } catch {
     return [];
   }
+}
+
+function dataUrlToImage(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== "string") return null;
+
+  const match = dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+
+  if (!match) return null;
+
+  return {
+    mimeType:match[1],
+    data:match[2]
+  };
+}
+
+function imageToDataUrl(image) {
+  if (!image?.data || !image?.mimeType) return null;
+  return `data:${image.mimeType};base64,${image.data}`;
+}
+
+// ==========================================
+// IMAGE REQUEST DETECTION
+// ==========================================
+
+function isImageIntent(prompt, hasUpload, hasPreviousImage) {
+  const text = String(prompt || "").toLowerCase().trim();
+
+  if (!text) return false;
+
+  const editWords =
+    /\b(edit|change|replace|remove|erase|delete|add|put|wear|make|turn|convert|enhance|improve|restore|retouch|redesign|blur|sharpen|brighten|darken|merge|combine|crop|background|backdrop|colour|color|outfit|dress|suit|shirt|hair|style|cartoon|anime|3d|realistic|professional|cinematic)\b/i;
+
+  const createWords =
+    /\b(generate|create|draw|design|render|make|produce|create me|generate me)\b/i;
+
+  const imageWords =
+    /\b(image|photo|picture|portrait|wallpaper|illustration|logo|poster|artwork|thumbnail|avatar|tasveer|tasvir|تصویر|फोटो|तस्वीर)\b/i;
+
+  const romanUrduImageWords =
+    /\b(photo banao|image banao|tasveer banao|tasvir banao|picture banao|photo bana do|image bana do|tasveer bana do|tasveer ko|photo ko)\b/i;
+
+  const editPhrases =
+    /\b(background|back ground|kapray|kapde|suit|black suit|white suit|jacket|shirt|dress|libaas|libas|chehra|rang|rang badlo|hata do|remove this|add this|change this|make it|isko|is ko|iss mein|is mein|iske andar|iske background)\b/i;
+
+  // An uploaded photo + an edit instruction means edit the photo.
+  if (hasUpload && (editWords.test(text) || editPhrases.test(text))) {
+    return true;
+  }
+
+  // A previous image + a follow-up edit instruction means edit that image.
+  if (hasPreviousImage && (editWords.test(text) || editPhrases.test(text))) {
+    return true;
+  }
+
+  // A new image request needs an image-related word or a clear phrase.
+  if (
+    (createWords.test(text) && imageWords.test(text)) ||
+    imageWords.test(text) ||
+    romanUrduImageWords.test(text)
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 // ==========================================
@@ -151,9 +219,6 @@ const SpeechRecognition =
 
 if (SpeechRecognition) {
   recognition = new SpeechRecognition();
-
-  // English-India usually produces Roman/English letters
-  // for Hinglish speech. Pure Hindi recognition may vary.
   recognition.lang = "en-IN";
   recognition.continuous = true;
   recognition.interimResults = true;
@@ -243,7 +308,7 @@ if (SpeechRecognition) {
 }
 
 // ==========================================
-// VOICE PLAYBACK — MALE + CLEAN SPEECH
+// VOICE PLAYBACK
 // ==========================================
 
 function stopSpeaking() {
@@ -257,7 +322,6 @@ function stopSpeaking() {
   });
 }
 
-// Remove Markdown, code, emojis, links and decorative symbols.
 function cleanSpeechText(text) {
   return String(text || "")
     .replace(/```[\s\S]*?```/g, " ")
@@ -276,8 +340,6 @@ function cleanSpeechText(text) {
     .trim();
 }
 
-// Prefer a male-named voice when the device has one.
-// Browser voices do not always expose reliable gender information.
 function getVoiceForLanguage(language) {
   const voices = window.speechSynthesis.getVoices() || [];
   const prefix = language.toLowerCase().split("-")[0];
@@ -309,7 +371,6 @@ function speakText(text, button) {
 
   const utterance = new SpeechSynthesisUtterance(cleanText);
 
-  // Choose language based on the actual writing system.
   utterance.lang = /[\u0900-\u097F]/.test(cleanText)
     ? "hi-IN"
     : /[\u0600-\u06FF]/.test(cleanText)
@@ -317,10 +378,7 @@ function speakText(text, button) {
       : "en-IN";
 
   const voice = getVoiceForLanguage(utterance.lang);
-
-  if (voice) {
-    utterance.voice = voice;
-  }
+  if (voice) utterance.voice = voice;
 
   utterance.rate = 0.94;
   utterance.pitch = 0.85;
@@ -512,7 +570,6 @@ async function initializeUser(user) {
 
   if (initializationPromise) {
     await initializationPromise;
-
     if (initializedUserId === user.id) return;
   }
 
@@ -527,7 +584,6 @@ async function initializeUser(user) {
       "User";
 
     $("profileEmail").textContent = user.email || "";
-
     gallery = safeGalleryLoad(user.id);
 
     try {
@@ -544,7 +600,6 @@ async function initializeUser(user) {
         messages:[]
       }));
 
-      // Load all chat messages in one database request.
       if (loadedChats.length) {
         const ids = loadedChats.map(chat => chat.id);
 
@@ -574,8 +629,6 @@ async function initializeUser(user) {
       initializedUserId = user.id;
 
       renderHistory();
-
-      // Login always opens a fresh chat.
       currentId = null;
       newChat();
 
@@ -606,6 +659,7 @@ sb.auth.onAuthStateChange((event, session) => {
     chats = [];
     gallery = [];
     currentId = null;
+    imageContextByChat.clear();
 
     closeProfileMenu();
     applyTheme("dark", false);
@@ -713,7 +767,7 @@ function clearImage() {
 // ==========================================
 
 function saveGalleryImage(imageData, name) {
-  if (!currentUser) return;
+  if (!currentUser || !imageData) return;
 
   const userId = currentUser.id;
   const img = new Image();
@@ -729,10 +783,12 @@ function saveGalleryImage(imageData, name) {
       img, 0, 0, canvas.width, canvas.height
     );
 
+    const compressed = canvas.toDataURL("image/jpeg", 0.55);
+
     gallery.unshift({
-      id:String(Date.now()),
+      id:String(Date.now()) + Math.random().toString(16).slice(2),
       name,
-      image:canvas.toDataURL("image/jpeg", 0.55),
+      image:compressed,
       date:new Date().toLocaleDateString()
     });
 
@@ -809,7 +865,6 @@ function renderHistory(filter = "") {
 
       const existing = row.querySelector(".chat-context-menu");
       closeChatMenus();
-
       if (existing) return;
 
       const menu = document.createElement("div");
@@ -874,10 +929,6 @@ async function renameChat(id) {
   }
 }
 
-// ==========================================
-// DELETE CHAT — INSTANT SIDEBAR UPDATE
-// ==========================================
-
 async function deleteChat(id) {
   const chat = chats.find(item => item.id === id);
   if (!chat || !currentUser) return;
@@ -890,6 +941,7 @@ async function deleteChat(id) {
   const wasCurrent = currentId === id;
 
   chats = chats.filter(item => item.id !== id);
+  imageContextByChat.delete(id);
 
   if (wasCurrent) {
     currentId = null;
@@ -926,7 +978,7 @@ async function deleteChat(id) {
 }
 
 // ==========================================
-// MESSAGE DISPLAY
+// MESSAGE DISPLAY + IMAGE DOWNLOAD
 // ==========================================
 
 function addMessage(role, content, extraClass = "", imageUrl = null) {
@@ -941,12 +993,36 @@ function addMessage(role, content, extraClass = "", imageUrl = null) {
   text.className = "message-content";
 
   if (imageUrl) {
+    const imageWrap = document.createElement("div");
+    imageWrap.style.cssText =
+      "margin:10px 0;max-width:min(100%,650px);";
+
     const img = document.createElement("img");
     img.src = imageUrl;
-    img.alt = "Uploaded photo";
+    img.alt = role === "assistant" ? "RameezGPT generated image" : "Uploaded photo";
+    img.loading = "lazy";
     img.style.cssText =
-      "display:block;max-width:220px;max-height:220px;object-fit:contain;border-radius:12px;margin-bottom:8px;";
-    text.append(img);
+      "display:block;width:auto;max-width:100%;max-height:560px;object-fit:contain;border-radius:14px;border:1px solid var(--line);";
+
+    imageWrap.append(img);
+
+    if (role === "assistant") {
+      const actions = document.createElement("div");
+      actions.style.cssText =
+        "display:flex;gap:10px;align-items:center;margin-top:9px;flex-wrap:wrap;";
+
+      const download = document.createElement("a");
+      download.href = imageUrl;
+      download.download = `RameezGPT-${Date.now()}.png`;
+      download.textContent = "↓ Download image";
+      download.style.cssText =
+        "display:inline-flex;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:9px;color:var(--text);text-decoration:none;font-size:12px;";
+
+      actions.append(download);
+      imageWrap.append(actions);
+    }
+
+    text.append(imageWrap);
   }
 
   const messageText = document.createElement("div");
@@ -1038,7 +1114,7 @@ async function ensureChat(firstText) {
     const { data, error } = await sb.from("chats")
       .insert({
         user_id:currentUser.id,
-        title:firstText.slice(0, 34) || "Photo conversation"
+        title:firstText.slice(0, 34) || "New conversation"
       })
       .select("id,title")
       .single();
@@ -1069,7 +1145,80 @@ async function saveMessage(chatId, role, content) {
 }
 
 // ==========================================
-// SEND MESSAGE — ERROR HANDLING FIX
+// API REQUEST HELPER
+// ==========================================
+
+async function postJson(url, body, timeout = 110000) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const response = await fetch(url, {
+      method:"POST",
+      headers:{ "Content-Type":"application/json" },
+      body:JSON.stringify(body),
+      signal:controller.signal
+    });
+
+    const responseText = await response.text();
+
+    let data;
+
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      throw new Error(
+        response.ok
+          ? "Server ka response samajh nahi aaya."
+          : `Server error (${response.status}).`
+      );
+    }
+
+    if (!response.ok) {
+      throw new Error(data.error || `Request failed (${response.status}).`);
+    }
+
+    return data;
+
+  } catch (error) {
+    if (error.name === "AbortError") {
+      throw new Error("Request timed out. Thodi der baad dobara try karo.");
+    }
+
+    if (error instanceof TypeError) {
+      throw new Error("Server se connection nahi ho raha. Internet check karo.");
+    }
+
+    throw error;
+
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+// ==========================================
+// IMAGE GENERATION / EDITING
+// ==========================================
+
+async function requestGeneratedImage(prompt, uploadedImage, previousImage) {
+  const body = {
+    prompt,
+    aspectRatio:"1:1"
+  };
+
+  if (uploadedImage) {
+    const image = dataUrlToImage(uploadedImage.dataUrl);
+    if (!image) throw new Error("Uploaded photo ka format valid nahi hai.");
+    body.image = image;
+  } else if (previousImage) {
+    body.previousImage = previousImage;
+  }
+
+  return postJson("/api/image", body, 110000);
+}
+
+// ==========================================
+// SEND MESSAGE — TEXT OR IMAGE AUTOMATICALLY
 // ==========================================
 
 async function sendMessage(text) {
@@ -1087,11 +1236,21 @@ async function sendMessage(text) {
 
   busy = true;
   sendButton.disabled = true;
+  attachBtn.disabled = true;
+  micButton.disabled = true;
 
   let typing = null;
 
   try {
     const chat = await ensureChat(messageText);
+
+    const previousImage = imageContextByChat.get(chat.id) || null;
+
+    const useImageAI = isImageIntent(
+      messageText,
+      Boolean(imageToSend),
+      Boolean(previousImage)
+    );
 
     if (imageToSend) {
       saveGalleryImage(imageToSend.dataUrl, imageToSend.name);
@@ -1126,70 +1285,68 @@ async function sendMessage(text) {
       console.error("User message save failed:", error);
     }
 
-    typing = addMessage("assistant", "Thinking…", "typing");
+    typing = addMessage(
+      "assistant",
+      useImageAI ? "Creating your image… This may take a little time." : "Thinking…",
+      "typing"
+    );
+
     renderHistory();
 
-    const body = {
-      messages:chat.messages.slice(-20).map(message => ({
-        role:message.role,
-        content:message.content
-      }))
-    };
+    let reply = "";
+    let generatedImageUrl = null;
 
-    if (imageToSend) {
-      body.image = {
-        mimeType:imageToSend.mimeType,
-        data:imageToSend.dataUrl.split(",")[1]
-      };
-    }
+    if (useImageAI) {
+      const result = await requestGeneratedImage(
+        messageText,
+        imageToSend,
+        imageToSend ? null : previousImage
+      );
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 70000);
-
-    let response;
-    let responseText;
-
-    try {
-      response = await fetch("/api/chat", {
-        method:"POST",
-        headers:{ "Content-Type":"application/json" },
-        body:JSON.stringify(body),
-        signal:controller.signal
-      });
-
-      responseText = await response.text();
-    } catch (error) {
-      if (error.name === "AbortError") {
-        throw new Error("Request timed out. Thodi der baad dobara try karo.");
+      if (!result.image?.data || !result.image?.mimeType) {
+        throw new Error(result.error || "AI ne image return nahi ki. Dobara try karo.");
       }
 
-      throw new Error(
-        "Server se connection nahi ho raha. Internet ya server check karo."
+      generatedImageUrl = imageToDataUrl(result.image);
+
+      if (!generatedImageUrl) {
+        throw new Error("Generated image ka format valid nahi hai.");
+      }
+
+      reply = result.reply || "Your image is ready!";
+
+      // Save the generated image as the context for the next edit.
+      imageContextByChat.set(chat.id, {
+        mimeType:result.image.mimeType,
+        data:result.image.data
+      });
+
+      // Save a compressed copy in the user's gallery.
+      saveGalleryImage(
+        generatedImageUrl,
+        `RameezGPT image ${new Date().toLocaleDateString()}`
       );
-    } finally {
-      clearTimeout(timeoutId);
-    }
 
-    let data;
+    } else {
+      const body = {
+        messages:chat.messages.slice(-20).map(message => ({
+          role:message.role,
+          content:message.content
+        }))
+      };
 
-    try {
-      data = JSON.parse(responseText);
-    } catch {
-      throw new Error(
-        response.ok
-          ? "Server ka response samajh nahi aaya. Dobara try karo."
-          : `Server error (${response.status}). Thodi der baad try karo.`
-      );
-    }
+      if (imageToSend) {
+        const uploaded = dataUrlToImage(imageToSend.dataUrl);
+        if (!uploaded) throw new Error("Uploaded photo ka format valid nahi hai.");
+        body.image = uploaded;
+      }
 
-    if (!response.ok) {
-      throw new Error(
-        data.error || `AI request failed (${response.status}).`
-      );
-    }
+      const result = await postJson("/api/chat", body, 70000);
+      reply = result.reply;
 
-    if (!data.reply || typeof data.reply !== "string") {
-      throw new Error("AI ne empty response diya. Dobara try karo.");
+      if (!reply || typeof reply !== "string") {
+        throw new Error("AI ne empty response diya. Dobara try karo.");
+      }
     }
 
     if (typing) {
@@ -1199,13 +1356,14 @@ async function sendMessage(text) {
 
     chat.messages.push({
       role:"assistant",
-      content:data.reply
+      content:reply
     });
 
-    addMessage("assistant", data.reply);
+    // Generated image appears directly in the assistant's chat message.
+    addMessage("assistant", reply, "", generatedImageUrl);
 
     try {
-      await saveMessage(chat.id, "assistant", data.reply);
+      await saveMessage(chat.id, "assistant", reply);
     } catch (error) {
       console.error("Assistant message save failed:", error);
       addMessage(
@@ -1221,12 +1379,14 @@ async function sendMessage(text) {
   } catch (error) {
     if (typing) typing.remove();
 
-    console.error("Chat request failed:", error);
+    console.error("Request failed:", error);
     addMessage("assistant", "Error: " + error.message);
 
   } finally {
     busy = false;
     sendButton.disabled = false;
+    attachBtn.disabled = false;
+    micButton.disabled = false;
     renderHistory();
   }
 }
@@ -1266,7 +1426,7 @@ function renderPanel(type) {
 
   if (!gallery.length) {
     const empty = document.createElement("p");
-    empty.textContent = "No photos yet. Upload a photo in a chat.";
+    empty.textContent = "No photos yet. Upload a photo or create an image in chat.";
     empty.style.cssText =
       "color:var(--muted);padding:25px;grid-column:1/-1";
     grid.append(empty);
@@ -1294,6 +1454,13 @@ function renderPanel(type) {
     date.textContent = item.date;
     date.style.cssText = "color:var(--muted);margin-top:5px";
 
+    const download = document.createElement("a");
+    download.href = item.image;
+    download.download = "RameezGPT-image.jpg";
+    download.textContent = "↓ Download";
+    download.style.cssText =
+      "display:inline-block;margin-top:9px;margin-right:12px;color:var(--green);text-decoration:none;";
+
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "Remove";
@@ -1311,7 +1478,7 @@ function renderPanel(type) {
       renderPanel(type);
     };
 
-    details.append(name, date, remove);
+    details.append(name, date, download, remove);
     card.append(img, details);
     grid.append(card);
   });
@@ -1458,22 +1625,18 @@ function openProfileMenu() {
     );
   });
 
-  addProfileMenuItem(
-    profileMenu,
-    "Settings",
-    "⚙",
-    renderSettings
-  );
+  addProfileMenuItem(profileMenu, "Settings", "⚙", renderSettings);
 
   addProfileMenuItem(profileMenu, "Help", "❔", () => {
     alert(
       "RameezGPT Help\n\n" +
       "• Type a message to chat with AI.\n" +
+      "• Ask for a new image to generate one.\n" +
+      "• Attach a photo and describe the edit you want.\n" +
+      "• Ask for more edits in the same image conversation.\n" +
+      "• Download generated images or find them in Images.\n" +
       "• Tap the microphone to speak.\n" +
-      "• Tap Listen below an AI response to hear it.\n" +
-      "• Attach photos using the photo icon.\n" +
-      "• Rename or delete chats using the three dots.\n" +
-      "• Your chats are saved to your account."
+      "• Tap Listen below an AI response to hear it."
     );
   });
 
