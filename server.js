@@ -17,7 +17,9 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
 const CHAT_MODEL = "openai/gpt-oss-20b";
 const GEMINI_CHAT_MODEL = "gemini-3.1-flash-lite";
-const IMAGE_MODEL = "gemini-3.1-flash-lite-image";
+
+const CLOUDFLARE_IMAGE_WORKER_URL =
+  "https://autumn-disk-01a7rameezgpt-image.boburameez.workers.dev/";
 
 const groq = GROQ_API_KEY
   ? new OpenAI({
@@ -33,7 +35,7 @@ app.use(express.json({ limit: "20mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
 // ==========================================
-// HELPERS
+// IMAGE VALIDATION
 // ==========================================
 
 function validateImage(image) {
@@ -46,7 +48,9 @@ function validateImage(image) {
   ];
 
   if (!allowed.includes(image.mimeType)) {
-    throw new Error("Only JPG, PNG and WebP images are supported.");
+    throw new Error(
+      "Only JPG, PNG and WebP images are supported."
+    );
   }
 
   if (
@@ -64,9 +68,15 @@ function validateImage(image) {
   };
 }
 
+// ==========================================
+// GEMINI API — PHOTO UNDERSTANDING
+// ==========================================
+
 async function callGemini(model, parts, config = {}) {
   if (!GEMINI_API_KEY) {
-    throw new Error("Gemini API key is not configured.");
+    throw new Error(
+      "Gemini API key is not configured."
+    );
   }
 
   const response = await fetch(
@@ -94,7 +104,8 @@ async function callGemini(model, parts, config = {}) {
     console.error("Gemini API error:", data);
 
     throw new Error(
-      data.error?.message || `Gemini request failed (${response.status}).`
+      data.error?.message ||
+      `Gemini request failed (${response.status}).`
     );
   }
 
@@ -102,27 +113,18 @@ async function callGemini(model, parts, config = {}) {
 }
 
 function extractGeminiResponse(data) {
-  const parts = data.candidates?.[0]?.content?.parts || [];
+  const parts =
+    data.candidates?.[0]?.content?.parts || [];
 
   let reply = "";
-  let image = null;
 
   for (const part of parts) {
     if (part.text) {
       reply += part.text;
     }
-
-    const inline = part.inlineData || part.inline_data;
-
-    if (inline?.data && inline?.mimeType) {
-      image = {
-        mimeType: inline.mimeType,
-        data: inline.data
-      };
-    }
   }
 
-  return { reply, image };
+  return { reply };
 }
 
 // ==========================================
@@ -134,7 +136,10 @@ app.get("/api/health", (req, res) => {
     ok: true,
     groqConfigured: Boolean(GROQ_API_KEY),
     geminiConfigured: Boolean(GEMINI_API_KEY),
-    imageGenerationConfigured: Boolean(GEMINI_API_KEY)
+    imageGenerationConfigured: Boolean(
+      CLOUDFLARE_IMAGE_WORKER_URL
+    ),
+    imageProvider: "Cloudflare Workers AI"
   });
 });
 
@@ -145,7 +150,9 @@ app.get("/api/health", (req, res) => {
 app.post("/api/chat", async (req, res) => {
   try {
     const messages = req.body?.messages;
-    const uploadedImage = validateImage(req.body?.image);
+    const uploadedImage = validateImage(
+      req.body?.image
+    );
 
     if (!Array.isArray(messages) || !messages.length) {
       return res.status(400).json({
@@ -160,7 +167,9 @@ app.post("/api/chat", async (req, res) => {
     }
 
     const cleanMessages = messages.map(message => {
-      if (!["user", "assistant"].includes(message.role)) {
+      if (
+        !["user", "assistant"].includes(message.role)
+      ) {
         throw new Error("Invalid message role.");
       }
 
@@ -168,7 +177,9 @@ app.post("/api/chat", async (req, res) => {
         typeof message.content !== "string" ||
         message.content.length > 12000
       ) {
-        throw new Error("Invalid or oversized message.");
+        throw new Error(
+          "Invalid or oversized message."
+        );
       }
 
       return {
@@ -181,7 +192,9 @@ app.post("/api/chat", async (req, res) => {
     if (uploadedImage) {
       const conversation = cleanMessages
         .slice(-10)
-        .map(message => `${message.role}: ${message.content}`)
+        .map(message =>
+          `${message.role}: ${message.content}`
+        )
         .join("\n\n");
 
       const result = await callGemini(
@@ -189,8 +202,9 @@ app.post("/api/chat", async (req, res) => {
         [
           {
             text:
-              "You are RameezGPT. Understand the attached image and " +
-              "answer the user's request accurately. Be helpful and natural.\n\n" +
+              "You are RameezGPT. Understand the attached " +
+              "image and answer the user's request accurately. " +
+              "Be helpful and natural.\n\n" +
               conversation
           },
           {
@@ -209,7 +223,9 @@ app.post("/api/chat", async (req, res) => {
       const output = extractGeminiResponse(result);
 
       if (!output.reply) {
-        throw new Error("Gemini returned an empty response.");
+        throw new Error(
+          "Gemini returned an empty response."
+        );
       }
 
       return res.json({
@@ -219,47 +235,49 @@ app.post("/api/chat", async (req, res) => {
 
     // Normal text chat uses Groq.
     if (!groq) {
-      throw new Error("Groq API key is not configured.");
+      throw new Error(
+        "Groq API key is not configured."
+      );
     }
 
-    const completion = await groq.chat.completions.create({
-      model: CHAT_MODEL,
-      messages: cleanMessages,
-      temperature: 0.7,
-      max_tokens: 4096
-    });
+    const completion =
+      await groq.chat.completions.create({
+        model: CHAT_MODEL,
+        messages: cleanMessages,
+        temperature: 0.7,
+        max_tokens: 4096
+      });
 
     const reply =
       completion.choices?.[0]?.message?.content;
 
     if (!reply || typeof reply !== "string") {
-      throw new Error("AI returned an empty response.");
+      throw new Error(
+        "AI returned an empty response."
+      );
     }
 
-    res.json({ reply });
+    return res.json({ reply });
 
   } catch (error) {
     console.error("CHAT ERROR:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       error: error.message || "Chat request failed."
     });
   }
 });
 
 // ==========================================
-// IMAGE GENERATION + IMAGE EDITING
+// CLOUDFLARE IMAGE GENERATION
+// FLUX.1 SCHNELL
 // ==========================================
 
 app.post("/api/image", async (req, res) => {
   try {
-    if (!GEMINI_API_KEY) {
-      return res.status(503).json({
-        error: "Gemini image generation is not configured."
-      });
-    }
-
-    const prompt = String(req.body?.prompt || "").trim();
+    const prompt = String(
+      req.body?.prompt || ""
+    ).trim();
 
     if (!prompt) {
       return res.status(400).json({
@@ -267,84 +285,92 @@ app.post("/api/image", async (req, res) => {
       });
     }
 
-    if (prompt.length > 5000) {
+    if (prompt.length > 2000) {
       return res.status(400).json({
         error: "Image prompt is too long."
       });
     }
 
-    const parts = [];
-
-    // User's image editing instructions.
-    parts.push({
-      text:
-        "You are RameezGPT, a professional AI image creator and editor. " +
-        "Follow the user's image instructions carefully. " +
-        "If an input image is provided, edit that image according to the " +
-        "instructions while preserving details that the user did not ask " +
-        "to change. If no image is provided, create a new image. " +
-        "Return an actual generated image, not just a description.\n\n" +
-        "User instructions: " + prompt
-    });
-
-    // Uploaded image for editing.
-    if (req.body?.image) {
-      const image = validateImage(req.body.image);
-
-      parts.push({
-        inlineData: {
-          mimeType: image.mimeType,
-          data: image.data
-        }
+    // FLUX Schnell is currently used for
+    // new text-to-image generation only.
+    if (
+      req.body?.image ||
+      req.body?.previousImage
+    ) {
+      return res.status(400).json({
+        error:
+          "New image generation is supported. " +
+          "Image editing is not enabled in this provider yet."
       });
     }
 
-    // Previous generated image for follow-up editing.
-    else if (req.body?.previousImage) {
-      const image = validateImage(req.body.previousImage);
+    console.log(
+      "Cloudflare image request:",
+      prompt.slice(0, 200)
+    );
 
-      parts.push({
-        inlineData: {
-          mimeType: image.mimeType,
-          data: image.data
-        }
-      });
-    }
-
-    const result = await callGemini(
-      IMAGE_MODEL,
-      parts,
+    const response = await fetch(
+      CLOUDFLARE_IMAGE_WORKER_URL,
       {
-        responseModalities: ["TEXT", "IMAGE"],
-        imageConfig: {
-          aspectRatio: "1:1"
-        }
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          prompt
+        }),
+        signal: AbortSignal.timeout(120000)
       }
     );
 
-    const output = extractGeminiResponse(result);
+    const data = await response.json();
 
-    if (!output.image) {
+    if (!response.ok) {
       console.error(
-        "Gemini image response:",
-        JSON.stringify(result).slice(0, 3000)
+        "Cloudflare response error:",
+        data
       );
 
       throw new Error(
-        "Gemini did not return an image. Check model access, API billing and safety restrictions."
+        data.error ||
+        `Cloudflare failed (${response.status}).`
       );
     }
 
-    res.json({
-      reply: output.reply || "Your image is ready!",
-      image: output.image
+    if (!data.image?.data) {
+      console.error(
+        "Cloudflare returned no image:",
+        data
+      );
+
+      throw new Error(
+        "Cloudflare did not return an image."
+      );
+    }
+
+    console.log(
+      "Cloudflare image generated successfully."
+    );
+
+    return res.json({
+      reply:
+        data.reply || "Your image is ready!",
+      image: {
+        mimeType:
+          data.image.mimeType || "image/jpeg",
+        data: data.image.data
+      }
     });
 
   } catch (error) {
-    console.error("IMAGE ERROR:", error);
+    console.error(
+      "CLOUDFLARE IMAGE ERROR:",
+      error
+    );
 
-    res.status(500).json({
-      error: error.message || "Image generation failed."
+    return res.status(500).json({
+      error:
+        error.message || "Image generation failed."
     });
   }
 });
@@ -354,7 +380,9 @@ app.post("/api/image", async (req, res) => {
 // ==========================================
 
 app.get("*", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+  res.sendFile(
+    path.join(__dirname, "public", "index.html")
+  );
 });
 
 // ==========================================
@@ -368,6 +396,6 @@ app.listen(PORT, () => {
   console.log("Port:", PORT);
   console.log("Groq:", Boolean(GROQ_API_KEY));
   console.log("Gemini:", Boolean(GEMINI_API_KEY));
-  console.log("Image model:", IMAGE_MODEL);
+  console.log("Image provider: Cloudflare Workers AI");
   console.log("----------------------------------");
 });
