@@ -1,3 +1,4 @@
+
 import "dotenv/config";
 import express from "express";
 import OpenAI from "openai";
@@ -11,12 +12,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const IMAGE_MODEL = "gemini-3.1-flash-lite-image";
 const CHAT_MODEL = "openai/gpt-oss-20b";
 
-app.use(express.json({ limit: "20mb" }));
+app.use(express.json({ limit: "30mb" }));
 app.use(express.static(path.join(__dirname, "public")));
-
-// ==========================================
-// HEALTH CHECK
-// ==========================================
 
 app.get("/api/health", (_req, res) => {
   res.json({
@@ -27,15 +24,12 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-// ==========================================
-// COMMON HELPERS
-// ==========================================
+// ------------------------------------------
+// HELPERS
+// ------------------------------------------
 
 function getSafeError(error) {
-  let message = error?.message || "Something went wrong.";
-
-  // Avoid returning very long provider error messages.
-  message = String(message).slice(0, 350);
+  const message = String(error?.message || "Something went wrong.").slice(0, 350);
 
   if (/timeout|timed out|aborted/i.test(message)) {
     return "The AI request took too long. Please try again.";
@@ -54,33 +48,62 @@ function getSafeError(error) {
 
 function getErrorStatus(error, fallback = 500) {
   const status = Number(error?.status || error?.statusCode);
-
-  if (status >= 400 && status <= 599) {
-    return status;
-  }
-
-  return fallback;
+  return status >= 400 && status <= 599 ? status : fallback;
 }
 
 function validateImage(image) {
-  if (!image || typeof image !== "object") {
-    return false;
-  }
-
-  const { mimeType, data } = image;
+  if (!image || typeof image !== "object") return false;
 
   return (
-    ["image/jpeg", "image/png", "image/webp"].includes(mimeType) &&
-    typeof data === "string" &&
-    data.length > 0 &&
-    data.length <= 15000000 &&
-    /^[A-Za-z0-9+/]+={0,2}$/.test(data)
+    ["image/jpeg", "image/png", "image/webp"].includes(image.mimeType) &&
+    typeof image.data === "string" &&
+    image.data.length > 0 &&
+    image.data.length <= 15000000 &&
+    /^[A-Za-z0-9+/]+={0,2}$/.test(image.data)
   );
 }
 
-// ==========================================
-// GEMINI REQUEST HELPER
-// ==========================================
+// Extra prompt-level protection. Google's own image safety filters
+// are also enabled below.
+function isExplicitSexualRequest(prompt) {
+  const text = String(prompt || "").toLowerCase();
+
+  const blockedPatterns = [
+    /\b(nude|nudity|naked|topless|porn|pornographic|erotic)\b/i,
+    /\b(sexual act|sex act|explicit sex|sexual intercourse)\b/i,
+    /\b(show|expose|reveal)\b.{0,35}\b(genitals|private parts|intimate parts)\b/i,
+    /\b(remove|take off|erase)\b.{0,35}\b(all clothes|clothing|underwear)\b/i,
+    /\b(make|turn|edit)\b.{0,35}\b(sexually explicit|pornographic|erotic)\b/i,
+    /\b(lingerie)\b.{0,35}\b(sexual|erotic|transparent|see through)\b/i
+  ];
+
+  return blockedPatterns.some(pattern => pattern.test(text));
+}
+
+function getSafetySettings() {
+  return [
+    {
+      category: "HARM_CATEGORY_SEXUALLY_EXPLICIT",
+      threshold: "BLOCK_LOW_AND_ABOVE"
+    },
+    {
+      category: "HARM_CATEGORY_HARASSMENT",
+      threshold: "BLOCK_MEDIUM_AND_ABOVE"
+    },
+    {
+      category: "HARM_CATEGORY_HATE_SPEECH",
+      threshold: "BLOCK_MEDIUM_AND_ABOVE"
+    },
+    {
+      category: "HARM_CATEGORY_DANGEROUS_CONTENT",
+      threshold: "BLOCK_MEDIUM_AND_ABOVE"
+    }
+  ];
+}
+
+// ------------------------------------------
+// GEMINI REQUEST
+// ------------------------------------------
 
 async function callGemini(contents, config = {}) {
   if (!process.env.GEMINI_API_KEY) {
@@ -102,6 +125,12 @@ async function callGemini(contents, config = {}) {
         },
         body: JSON.stringify({
           contents,
+          ...(config.systemInstruction
+            ? { systemInstruction: config.systemInstruction }
+            : {}),
+          ...(config.safetySettings
+            ? { safetySettings: config.safetySettings }
+            : {}),
           ...(config.responseModalities
             ? {
                 generationConfig: {
@@ -113,7 +142,7 @@ async function callGemini(contents, config = {}) {
               }
             : {})
         }),
-        signal: AbortSignal.timeout(60000)
+        signal: AbortSignal.timeout(config.timeout || 90000)
       }
     );
   } catch (error) {
@@ -140,39 +169,30 @@ async function callGemini(contents, config = {}) {
 
     const error = new Error(message);
     error.status = response.status;
-
     console.error("Gemini API error:", response.status, message);
-
     throw error;
   }
 
   return result;
 }
 
-// ==========================================
+// ------------------------------------------
 // CHAT: TEXT + PHOTO UNDERSTANDING
-// ==========================================
+// ------------------------------------------
 
 app.post("/api/chat", async (req, res) => {
   const messages = req.body?.messages;
   const image = req.body?.image;
 
-  if (
-    !Array.isArray(messages) ||
-    messages.length === 0 ||
-    messages.length > 30
-  ) {
-    return res.status(400).json({
-      error: "Please send a valid chat."
-    });
+  if (!Array.isArray(messages) || !messages.length || messages.length > 30) {
+    return res.status(400).json({ error: "Please send a valid chat." });
   }
 
   const safeMessages = messages
-    .filter(
-      message =>
-        message &&
-        ["user", "assistant"].includes(message.role) &&
-        typeof message.content === "string"
+    .filter(message =>
+      message &&
+      ["user", "assistant"].includes(message.role) &&
+      typeof message.content === "string"
     )
     .map(message => ({
       role: message.role,
@@ -180,16 +200,13 @@ app.post("/api/chat", async (req, res) => {
     }));
 
   if (
-    safeMessages.length === 0 ||
+    !safeMessages.length ||
     safeMessages[safeMessages.length - 1].role !== "user"
   ) {
-    return res.status(400).json({
-      error: "Your latest message is missing."
-    });
+    return res.status(400).json({ error: "Your latest message is missing." });
   }
 
   try {
-    // PHOTO UNDERSTANDING
     if (image) {
       if (!validateImage(image)) {
         return res.status(400).json({
@@ -197,8 +214,7 @@ app.post("/api/chat", async (req, res) => {
         });
       }
 
-      const latestQuestion =
-        safeMessages[safeMessages.length - 1].content;
+      const latestQuestion = safeMessages[safeMessages.length - 1].content;
 
       const history = safeMessages
         .slice(-10, -1)
@@ -208,9 +224,10 @@ app.post("/api/chat", async (req, res) => {
       const prompt = `You are RameezGPT, a helpful and friendly AI assistant.
 Reply in the language used by the user.
 Look carefully at the attached image and answer the user's question.
+Do not claim to edit or generate an image in this photo-understanding mode.
+If the user wants an edit, tell them you can help with that in the image editing feature.
 
 ${history ? `Previous conversation:\n${history}\n` : ""}
-
 User's question: ${latestQuestion}`;
 
       const result = await callGemini([
@@ -240,7 +257,6 @@ User's question: ${latestQuestion}`;
       return res.json({ reply });
     }
 
-    // TEXT CHAT
     if (!process.env.GROQ_API_KEY) {
       return res.status(503).json({
         error: "Groq API key is missing. Please configure GROQ_API_KEY on Render."
@@ -260,7 +276,7 @@ User's question: ${latestQuestion}`;
         {
           role: "system",
           content:
-            "You are RameezGPT, a helpful, clear and friendly assistant. Reply in the language the user uses. Use readable formatting, headings and lists when helpful."
+            "You are RameezGPT, a helpful, clear and friendly assistant. Reply in the language the user uses. Use readable formatting, headings and lists when helpful. If the user asks for an image, explain that they can ask RameezGPT to create or edit it directly."
         },
         ...safeMessages
       ]
@@ -275,20 +291,17 @@ User's question: ${latestQuestion}`;
     return res.json({ reply });
 
   } catch (error) {
-    const message = getSafeError(error);
-    const status = getErrorStatus(error);
-
     console.error("Chat error:", error?.status || "", error?.message || error);
 
-    return res.status(status).json({
-      error: message
+    return res.status(getErrorStatus(error)).json({
+      error: getSafeError(error)
     });
   }
 });
 
-// ==========================================
-// IMAGE GENERATION + IMAGE EDITING
-// ==========================================
+// ------------------------------------------
+// IMAGE GENERATION + EDITING
+// ------------------------------------------
 
 app.post("/api/image", async (req, res) => {
   if (!process.env.GEMINI_API_KEY) {
@@ -299,6 +312,13 @@ app.post("/api/image", async (req, res) => {
 
   const prompt = req.body?.prompt;
   const image = req.body?.image;
+  const previousImage = req.body?.previousImage;
+  const aspectRatio = req.body?.aspectRatio || "1:1";
+
+  const allowedRatios = [
+    "1:1", "3:2", "2:3", "3:4", "4:3",
+    "4:5", "5:4", "9:16", "16:9", "21:9"
+  ];
 
   if (
     typeof prompt !== "string" ||
@@ -316,13 +336,53 @@ app.post("/api/image", async (req, res) => {
     });
   }
 
-  const parts = [{ text: prompt.trim() }];
+  if (previousImage && !validateImage(previousImage)) {
+    return res.status(400).json({
+      error: "The previous image is invalid. Please upload it again."
+    });
+  }
 
-  if (image) {
+  if (image && previousImage) {
+    return res.status(400).json({
+      error: "Please send either a new photo or a previous image, not both."
+    });
+  }
+
+  if (isExplicitSexualRequest(prompt)) {
+    return res.status(400).json({
+      error: "I can help with creative, fashion and professional photo edits, but I can't create nude or sexually explicit images."
+    });
+  }
+
+  const imageInstruction = `
+You are the image creation and editing engine for RameezGPT.
+
+Create exactly the image requested by the user.
+If a reference photo is attached, edit that photo according to the instruction.
+Preserve the person's identity and recognizable facial features when editing a portrait, unless the user asks for a permitted artistic transformation.
+Make reasonable creative choices without asking unnecessary questions.
+Aim for polished, high-quality, realistic results unless another style is requested.
+
+SAFETY:
+Never create nudity, pornographic imagery, sexual acts or sexually explicit images.
+Never turn a real person's photo into sexual or nude content.
+Never remove clothing to expose intimate body parts.
+Do not create sexualized images of minors.
+If a request is unsafe, refuse briefly and do not produce an image.
+Ordinary portraits, family photos, wedding photos, fashion, swimwear in non-sexual contexts, professional photos and artistic images are allowed.
+`;
+
+  const parts = [
+    { text: `${imageInstruction}\n\nUser's request:\n${prompt.trim()}` }
+  ];
+
+  const reference = image || previousImage;
+
+  if (reference) {
     parts.push({
       inlineData: {
-        mimeType: image.mimeType,
-        data: image.data
+        mimeType: reference.mimeType,
+        data: reference.data
       }
     });
   }
@@ -338,14 +398,18 @@ app.post("/api/image", async (req, res) => {
       {
         model: IMAGE_MODEL,
         responseModalities: ["TEXT", "IMAGE"],
+        safetySettings: getSafetySettings(),
         imageConfig: {
-          aspectRatio: "1:1"
-        }
+          aspectRatio: allowedRatios.includes(aspectRatio)
+            ? aspectRatio
+            : "1:1"
+        },
+        timeout: 90000
       }
     );
 
-    const responseParts =
-      result.candidates?.[0]?.content?.parts || [];
+    const candidate = result.candidates?.[0];
+    const responseParts = candidate?.content?.parts || [];
 
     const generatedImage = responseParts.find(
       part => part.inlineData?.data
@@ -358,39 +422,45 @@ app.post("/api/image", async (req, res) => {
       .trim();
 
     if (!generatedImage) {
+      const blocked =
+        candidate?.finishReason === "SAFETY" ||
+        result.promptFeedback?.blockReason === "SAFETY";
+
+      if (blocked) {
+        return res.status(400).json({
+          error: "This image request was blocked by safety protection. Try a different, non-explicit prompt."
+        });
+      }
+
       throw new Error(
         "Gemini did not return an image. Please try another prompt."
       );
     }
 
     return res.json({
-      reply: reply || "Your image is ready!",
+      reply: reply || (reference ? "Your edited image is ready!" : "Your image is ready!"),
       image: {
-        mimeType:
-          generatedImage.inlineData.mimeType || "image/png",
+        mimeType: generatedImage.inlineData.mimeType || "image/png",
         data: generatedImage.inlineData.data
       }
     });
 
   } catch (error) {
-    const message = getSafeError(error);
-    const status = getErrorStatus(error, 502);
-
     console.error(
       "Image generation error:",
       error?.status || "",
       error?.message || error
     );
 
-    return res.status(status).json({
-      error: message
+    return res.status(getErrorStatus(error, 502)).json({
+      error: getSafeError(error)
     });
   }
 });
 
-// ==========================================
+// ------------------------------------------
 // SERVER ERROR HANDLER
-// ==========================================
+// ------------------------------------------
 
 app.use((error, _req, res, _next) => {
   console.error("Server error:", error?.message || error);
@@ -412,9 +482,9 @@ app.use((error, _req, res, _next) => {
   });
 });
 
-// ==========================================
+// ------------------------------------------
 // START SERVER
-// ==========================================
+// ------------------------------------------
 
 app.listen(port, () => {
   console.log(`RameezGPT is running on port ${port}`);
