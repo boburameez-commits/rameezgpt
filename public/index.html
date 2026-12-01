@@ -14,47 +14,26 @@
 
   <link rel="stylesheet" href="/styles.css">
 </head>
-
 <body>
 
-  <!-- AUTHENTICATION -->
   <section class="auth-screen" id="authScreen">
     <div class="auth-card">
-
       <div class="auth-logo">
         <img src="/logo.png" alt="RameezGPT">
       </div>
 
       <h2 id="authTitle">Welcome to RameezGPT</h2>
-
       <p class="auth-subtitle" id="authSubtitle">
         Your personal AI assistant. Sign in to continue.
       </p>
 
       <form id="authForm">
-        <input
-          id="authEmail"
-          type="email"
-          placeholder="Email address"
-          autocomplete="email"
-          required
-        >
-
-        <input
-          id="authPassword"
-          type="password"
-          placeholder="Password"
-          autocomplete="current-password"
-          required
-        >
-
-        <button class="auth-submit" id="authSubmit" type="submit">
-          Sign In
-        </button>
+        <input id="authEmail" type="email" placeholder="Email address" autocomplete="email" required>
+        <input id="authPassword" type="password" placeholder="Password" autocomplete="current-password" required>
+        <button class="auth-submit" id="authSubmit" type="submit">Sign In</button>
       </form>
 
       <div class="auth-message" id="authMessage"></div>
-
       <div class="auth-divider">OR CONTINUE WITH</div>
 
       <button class="google-login" id="googleLoginBtn" type="button">
@@ -65,214 +44,100 @@
         <span id="authSwitchText">Don't have an account?</span>
         <button id="authModeToggle" type="button">Create account</button>
       </div>
-
     </div>
   </section>
 
-  <!-- MAIN APPLICATION -->
   <div class="app-shell auth-hidden" id="appShell">
-
-    <!-- SIDEBAR -->
     <aside class="sidebar" id="sidebar">
-
       <div class="brand-row">
         <div class="brand-mark">
           <img src="/logo.png" alt="RG">
         </div>
-
-        <div class="brand-name">
-          Rameez<span>GPT</span>
-        </div>
-
-        <button
-          class="icon-btn mobile-close"
-          id="closeSidebar"
-          type="button"
-          aria-label="Close sidebar"
-        >✕</button>
+        <div class="brand-name">Rameez<span>GPT</span></div>
+        <button class="icon-btn mobile-close" id="closeSidebar" type="button" aria-label="Close sidebar">✕</button>
       </div>
 
       <button class="new-chat" id="newChat" type="button">
-        <span>＋</span>
-        <span>New Chat</span>
+        <span>＋</span><span>New Chat</span>
       </button>
 
       <div class="sidebar-tools">
-
-        <button class="sidebar-tool" id="searchNav" type="button">
-          <span>⌕</span>
-          <span>Search chats</span>
-        </button>
-
-        <button class="sidebar-tool" id="libraryNav" type="button">
-          <span>▤</span>
-          <span>Library</span>
-        </button>
-
-        <button class="sidebar-tool" id="imagesNav" type="button">
-          <span>▧</span>
-          <span>Images</span>
-        </button>
-
+        <button class="sidebar-tool" id="searchNav" type="button"><span>⌕</span><span>Search chats</span></button>
+        <button class="sidebar-tool" id="libraryNav" type="button"><span>▤</span><span>Library</span></button>
+        <button class="sidebar-tool" id="imagesNav" type="button"><span>▧</span><span>Images</span></button>
       </div>
 
       <div class="sidebar-section-title">Recent Chats</div>
-
-      <input
-        class="sidebar-search"
-        id="chatSearch"
-        type="search"
-        placeholder="Search conversations..."
-      >
-
+      <input class="sidebar-search" id="chatSearch" type="search" placeholder="Search conversations...">
       <div class="history" id="history"></div>
 
       <div class="sidebar-bottom">
-
         <div class="profile-row">
           <div class="profile-avatar">R</div>
-
           <div class="profile-copy">
             <div id="profileName">Rameez</div>
             <div id="profileEmail"></div>
           </div>
         </div>
-
         <button class="sidebar-tool" id="logoutBtn" type="button">
-          <span>↪</span>
-          <span>Log out</span>
+          <span>↪</span><span>Log out</span>
         </button>
-
       </div>
-
     </aside>
 
-    <!-- MAIN CONTENT -->
     <main class="main">
-
-      <!-- TOP BAR -->
       <header class="topbar">
-
         <div class="topbar-left">
-
-          <button
-            class="icon-btn menu-btn"
-            id="openSidebar"
-            type="button"
-            aria-label="Open sidebar"
-          >☰</button>
-
+          <button class="icon-btn menu-btn" id="openSidebar" type="button" aria-label="Open sidebar">☰</button>
           <div class="top-brand">
             <img src="/logo.png" alt="RG">
             <span>Rameez<span class="brand-accent">GPT</span></span>
           </div>
-
         </div>
 
         <div class="topbar-right">
-
-          <div class="model-pill">
-            <span class="model-spark">✦</span>
-            AI Assistant
-          </div>
-
-          <button
-            class="top-action"
-            id="clearChat"
-            type="button"
-            title="Clear chat"
-          >Clear</button>
-
+          <div class="model-pill"><span class="model-spark">✦</span> AI Assistant</div>
+          <button class="top-action" id="clearChat" type="button" title="Clear chat">Clear</button>
         </div>
-
       </header>
 
-      <!-- CHAT AREA -->
       <section class="chat-area" id="chatArea">
-
         <div class="welcome" id="welcome">
-
           <div class="welcome-orb">✦</div>
-
           <div class="eyebrow">YOUR AI ASSISTANT</div>
-
           <h1>Welcome to <span>RameezGPT</span></h1>
-
           <p class="welcome-sub">
             Ask anything. Explore ideas, learn new things,
             write, create and get things done with AI.
           </p>
-
           <div class="suggestions">
-
-            <button class="suggestion" type="button">
-              ✦ Explain something difficult in simple words
-            </button>
-
-            <button class="suggestion" type="button">
-              ✎ Help me write something professional
-            </button>
-
-            <button class="suggestion" type="button">
-              ⌘ Help me with coding and programming
-            </button>
-
-            <button class="suggestion" type="button">
-              ◈ Give me creative ideas
-            </button>
-
+            <button class="suggestion" type="button">✦ Explain something difficult in simple words</button>
+            <button class="suggestion" type="button">✎ Help me write something professional</button>
+            <button class="suggestion" type="button">⌘ Help me with coding and programming</button>
+            <button class="suggestion" type="button">◈ Give me creative ideas</button>
           </div>
-
         </div>
-
         <div class="messages" id="messages"></div>
-
       </section>
 
-      <!-- COMPOSER -->
       <footer class="composer-wrap">
-
         <form class="composer" id="chatForm">
-
-          <textarea
-            id="prompt"
-            rows="1"
-            placeholder="Message RameezGPT..."
-            autocomplete="off"
-          ></textarea>
-
+          <textarea id="prompt" rows="1" placeholder="Message RameezGPT..." autocomplete="off"></textarea>
           <div class="composer-bottom">
-
-            <div class="hint">
-              AI can make mistakes. Check important information.
-            </div>
-
-            <button
-              class="send-btn"
-              id="sendBtn"
-              type="submit"
-              aria-label="Send message"
-            >↑</button>
-
+            <div class="hint">AI can make mistakes. Check important information.</div>
+            <button class="send-btn" id="sendBtn" type="submit" aria-label="Send message">↑</button>
           </div>
-
         </form>
-
         <div class="footer-note">Powered by RameezGPT AI</div>
-
       </footer>
-
     </main>
-
   </div>
 
   <div class="mobile-scrim" id="scrim"></div>
 
-  <!-- LIBRARIES -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
   <script src="/app.js"></script>
-
 </body>
 </html>
