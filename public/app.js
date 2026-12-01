@@ -1,6 +1,7 @@
 
 // ==========================================
 // RAMEEZGPT — PREMIUM CHAT + VOICE
+// LOGIN + CHAT SCROLL FIX
 // ==========================================
 
 const SUPABASE_URL = "https://jfvycghnegjlxwpuplji.supabase.co";
@@ -195,7 +196,6 @@ if (SpeechRecognition) {
       return;
     }
 
-    // IMPORTANT: Every new recording starts with an empty input.
     finalTranscript = "";
     lastVoiceTranscript = "";
     promptBox.value = "";
@@ -429,9 +429,12 @@ async function initializeUser(user) {
       chat.messages = result.data || [];
     }
 
+    // FIX: Login ke baad purani chat auto-open nahi hogi.
+    // Recent chats sidebar mein rahengi.
     renderHistory();
-    if (chats.length) loadChat(chats[chats.length - 1].id);
-    else newChat();
+    currentId = null;
+    newChat();
+
   } catch (error) {
     alert("Chat loading error: " + error.message);
   }
@@ -702,8 +705,7 @@ async function deleteChat(id) {
 
     if (currentId === id) {
       currentId = null;
-      if (chats.length) loadChat(chats[chats.length - 1].id);
-      else newChat();
+      newChat();
     }
 
     renderHistory($("chatSearch").value);
@@ -749,7 +751,16 @@ function addMessage(role, content, extraClass = "", imageUrl = null) {
 
   row.append(avatar, text);
   messagesEl.append(row);
-  messagesEl.scrollTop = messagesEl.scrollHeight;
+
+  // FIX: User message par latest position dikhao.
+  // Assistant reply par uske start ko viewport ke top par lao.
+  if (role === "user") {
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  } else if (role === "assistant" && extraClass !== "typing") {
+    requestAnimationFrame(() => {
+      messagesEl.scrollTop = Math.max(0, row.offsetTop);
+    });
+  }
 
   return row;
 }
@@ -762,7 +773,11 @@ function renderMessages() {
   welcome.style.display = hasMessages ? "none" : "block";
 
   if (!hasMessages) return;
+
   chat.messages.forEach(message => addMessage(message.role, message.content));
+
+  // Existing chat open karne par latest conversation dikhana.
+  messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
 function showChat() {
@@ -837,7 +852,6 @@ async function sendMessage(text) {
 
   if ((!clean && !selectedImage) || busy || !currentUser) return;
 
-  // Prevent recognition from restoring text after sending.
   if (isListening) {
     ignoreVoiceEnd = true;
     stopVoiceInput();
